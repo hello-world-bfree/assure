@@ -1,0 +1,1 @@
+{"protocol":2,"evidence":[{"type":"junit","path":"junit.xml"}],"tool_versions":{"gremlins":"0.6.0","go":"go1.26.5"},"pinned_by":{"gremlins":"mise.toml"}}

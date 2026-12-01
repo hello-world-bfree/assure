@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://assure.invalid/schemas/v0/common.schema.json",
+  "title": "Shared definitions",
+  "$defs": {
+    "level": {
+      "enum": ["A", "B", "C", "D"]
+    },
+    "repoPath": {
+      "type": "string",
+      "pattern": "^[^/\\\\][^\\\\]*$",
+      "not": { "pattern": "(^|/)\\.\\.(/|$)" }
+    },
+    "objectiveId": {
+      "type": "string",
+      "pattern": "^[A-Z]+(-[A-Z0-9]+)+$"
+    },
+    "languageId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "evidenceType": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$"
+    },
+    "role": {
+      "enum": ["source", "test", "generated", "fuzz_corpus", "config"]
+    },
+    "protocolV0": {
+      "const": 0
+    },
+    "protocolV2": {
+      "const": 2
+    },
+    "toolNames": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/nonEmptyString" }
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message"],
+      "properties": {
+        "message": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "levelStatus": {
+      "enum": ["required", "advisory"]
+    },
+    "percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "mutationOperator": {
+      "enum": ["AOR", "ROR", "LCR", "ABS", "UOI"]
+    }
+  }
+}

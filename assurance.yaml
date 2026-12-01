@@ -1,0 +1,14 @@
+version: 0
+catalog: v0
+languages: [go]
+default_level: B
+components:
+  - path: internal/hookio/**
+    level: B
+    inputs: true
+  - path: internal/evidence/**
+    level: B
+    inputs: true
+  - path: internal/decode/**
+    inputs: true
+    level: B

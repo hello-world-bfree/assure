@@ -1,0 +1,1 @@
+{"version":0,"adapters":{"go":{"path":"/usr/local/bin/assure-adapter-go","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","describe":{"protocol":2,"languages":["go"],"patterns":{},"objectives":{}}}}}

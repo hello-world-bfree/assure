@@ -1,0 +1,22 @@
+{
+  "version": 0,
+  "commit": "7330276aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "changed_from": {"ref": "origin/master", "sha": "2a1c38cbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+  "date": "2026-09-27",
+  "catalog": "v0",
+  "untracked_pins": {},
+  "changed_files": 3,
+  "tool_versions": {"go": {"go": "go1.27.1", "gremlins": "0.6.0"}},
+  "pinned_by": {"go": {"gremlins": "mise.toml"}},
+  "problems": [],
+  "expired_waivers": [
+    {"objective": "VER-FAIL-ON-BASE", "scope": "**", "rationale": "M3b builds the fail-on-base runner", "approver": "@owner", "expires": "2026-09-01"}
+  ],
+  "objectives": [
+    {"objective": "VER-TESTS-PASS", "language": "go", "status": "pass", "details": [], "waivers": []},
+    {"objective": "VER-MUTATION-CHANGED", "language": "go", "status": "fail", "details": ["mutation score 61 below threshold 65"], "waivers": []},
+    {"objective": "VER-COVERAGE-RESOLUTION", "status": "waived", "details": ["no adapter lists VER-COVERAGE-RESOLUTION"], "waivers": [
+      {"objective": "VER-COVERAGE-RESOLUTION", "scope": "**", "rationale": "coverage resolutions land in a later milestone", "approver": "@owner", "expires": "2026-12-31"}
+    ]}
+  ]
+}

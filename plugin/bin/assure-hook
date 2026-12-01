@@ -1,0 +1,39 @@
+#!/bin/sh
+expected=3
+event=$1
+
+dir=$PWD
+while [ ! -f "$dir/assurance.yaml" ]; do
+  [ "$dir" = / ] && exit 0
+  dir=$(dirname "$dir")
+done
+
+unavailable() {
+  printf '{"systemMessage":"assure-hook: the %s hook did not run. %s"}\n' "$event" "$1"
+  exit 0
+}
+
+version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$(dirname "$0")/../.claude-plugin/plugin.json" 2>/dev/null)
+case $version in
+  '' | *[!0-9.]* | .* | *. | *..* | *.*.*.*) version= ;;
+  *.*.*) ;;
+  *) version= ;;
+esac
+if [ -n "$version" ]; then
+  install="Install it with: go install github.com/hello-world-bfree/assure/...@v$version"
+else
+  install="The plugin version could not be read from plugin.json; install assure as the plugin README describes."
+fi
+
+if ! command -v assure >/dev/null 2>&1; then
+  unavailable "assure is not on PATH. $install"
+fi
+
+got=$(assure hook protocol 2>/dev/null)
+if [ "$got" != "$expected" ]; then
+  shown=$got
+  case $shown in '' | *[!0-9]*) shown=unknown ;; esac
+  unavailable "This plugin speaks hook protocol $expected, but the assure on PATH speaks $shown. $install"
+fi
+
+exec assure hook "$event"

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-marketplace.json",
+  "name": "assure",
+  "owner": {
+    "name": "hello-world-bfree"
+  },
+  "description": "assure: verification in proportion to criticality.",
+  "plugins": [
+    {
+      "name": "assure",
+      "source": "./plugin",
+      "description": "Verification in proportion to criticality. Hooks call the assure CLI to inject the repo's level map at session start and block stopping while changed code fails its fast objectives. Inert in repos without an assurance.yaml; needs assure and its adapters on PATH.",
+      "category": "development",
+      "tags": ["verification", "assurance", "hooks"]
+    }
+  ]
+}

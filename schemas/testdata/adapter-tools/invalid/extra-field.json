@@ -1,0 +1,1 @@
+{"protocol":2,"tools":[{"name":"gremlins","version":"0.6.0","pinned_by":"default","install":"go install x@v0.6.0","key":"x"}]}

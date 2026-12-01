@@ -1,0 +1,6 @@
+- id: VER-TESTS-PASS
+  title: Tests pass
+  source: [DO-178C Table A-7]
+  levels: { B: required }
+  independence: { B: tier1 }
+  evidence: test.junit

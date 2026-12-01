@@ -1,0 +1,13 @@
+{
+  "empty.yaml": [{"location": "", "keyword": "minItems"}],
+  "lowercase-id.yaml": [{"location": "/0/id", "keyword": "pattern"}],
+  "threshold-out-of-range.yaml": [{"location": "/0/threshold/A", "keyword": "maximum"}],
+  "unknown-level-status.yaml": [{"location": "/0/levels/A", "keyword": "enum"}],
+  "unknown-applies-to.yaml": [{"location": "/0/applies_to", "keyword": "enum"}],
+  "applies-to-dst.yaml": [{"location": "/0/applies_to", "keyword": "enum"}],
+  "independence-field.yaml": [{"location": "/0", "keyword": "additionalProperties"}],
+  "budget-field.yaml": [{"location": "/0", "keyword": "additionalProperties"}],
+  "unknown-operator.yaml": [{"location": "/0/required_operators/1", "keyword": "enum"}],
+  "duplicate-operators.yaml": [{"location": "/0/required_operators", "keyword": "uniqueItems"}],
+  "empty-operators.yaml": [{"location": "/0/required_operators", "keyword": "minItems"}]
+}

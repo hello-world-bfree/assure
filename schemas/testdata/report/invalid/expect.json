@@ -1,0 +1,11 @@
+{
+  "unknown-status.json": [{"location": "/objectives/0/status", "keyword": "enum"}],
+  "missing-date.json": [{"location": "", "keyword": "required"}],
+  "missing-pinned-by.json": [{"location": "", "keyword": "required"}],
+  "short-sha.json": [{"location": "/commit", "keyword": "pattern"}],
+  "resolutions-not-array.json": [{"location": "/objectives/0/resolutions", "keyword": "type"}],
+  "removable-resolutions-not-array.json": [{"location": "/removable_resolutions", "keyword": "type"}],
+  "removed-authority.json": [{"location": "", "keyword": "additionalProperties"}],
+  "missing-untracked-pins.json": [{"location": "", "keyword": "required"}],
+  "untracked-pins-empty-list.json": [{"location": "/untracked_pins/go", "keyword": "minItems"}]
+}

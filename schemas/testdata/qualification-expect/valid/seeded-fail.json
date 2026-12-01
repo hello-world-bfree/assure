@@ -1,0 +1,8 @@
+{
+  "objectives": [
+    {"objective": "VER-MUTATION-CHANGED", "language": "go", "status": "fail", "locations": ["lib/read.go"]},
+    {"objective": "VER-TESTS-PASS", "language": "go", "status": "pass"},
+    {"objective": "VER-FAIL-ON-BASE", "language": "go", "status": "pass"}
+  ],
+  "problems": []
+}

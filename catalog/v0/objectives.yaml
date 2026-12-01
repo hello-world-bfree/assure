@@ -1,0 +1,72 @@
+- id: VER-TESTS-PASS
+  title: Tests pass, with race detection and shuffling where supported
+  source: [SQLite testing practice]
+  levels: { A: required, B: required, C: required, D: required }
+  evidence: test.junit
+
+- id: VER-MUTATION-CHANGED
+  title: Tests on changed code kill mutants
+  source: [DO-178B 6.4.4.2 (alternative to MC/DC)]
+  levels: { A: required, B: required, C: advisory }
+  evidence: mutation.report
+  threshold: { A: 80, B: 65, C: 50 }
+  implementations:
+    go: gremlins
+    python: cosmic-ray
+    typescript: stryker
+  required_operators: [AOR, ROR, LCR]
+
+- id: VER-FAIL-ON-BASE
+  title: Bug-fix tests fail on the base commit
+  source: [assure charter]
+  levels: { A: required, B: required, C: required, D: advisory }
+  evidence: test.fail_on_base
+  applies_to: fix
+
+- id: VER-ROBUST-FUZZ
+  title: Fuzz targets exist and ran for input-handling code
+  source: [DO-178B robustness testing]
+  levels: { A: required, B: required, C: advisory }
+  evidence: fuzz.run
+  applies_to: inputs
+
+- id: VER-COVERAGE-RESOLUTION
+  title: Uncovered code has an approved resolution (missing test, missing requirement, dead, deactivated)
+  source: [DO-178B structural coverage analysis resolution]
+  levels: { A: required, B: advisory }
+  evidence: coverage.resolution
+
+- id: FM-COMPLETE
+  title: Lean model builds with --wfail, has no sorry, and axiom-audit reports no violations
+  source: [RTCA DO-333, Lean reference manual (Validating a Lean Proof)]
+  levels: { A: advisory, B: advisory, C: advisory }
+  evidence: lean.build
+  applies_to: formal
+
+- id: FM-AXIOMS
+  title: Axioms used are within propext, Classical.choice, Quot.sound; native-evaluation axioms need a waiver
+  source: [RTCA DO-333, Lean reference manual (Validating a Lean Proof)]
+  levels: { A: advisory, B: advisory, C: advisory }
+  evidence: lean.axioms
+  applies_to: formal
+
+- id: FM-RECHECK
+  title: Independent kernel re-check passes (lake comparator at A-B, lean4checker at C)
+  source: [RTCA DO-333, Lean reference manual (Validating a Lean Proof)]
+  levels: { A: advisory, B: advisory, C: advisory }
+  evidence: lean.recheck
+  applies_to: formal
+
+- id: FM-TRACE
+  title: Each requirement claimed as formally verified maps to a theorem matching the reviewed challenge file
+  source: [RTCA DO-333]
+  levels: { A: advisory, B: advisory, C: advisory }
+  evidence: lean.trace
+  applies_to: formal
+
+- id: FM-LINK
+  title: Differential or conformance tests against the implementation show zero mismatches on the same commit
+  source: [AWS Cedar verification-guided development]
+  levels: { A: advisory, B: advisory, C: advisory }
+  evidence: drt.run
+  applies_to: formal

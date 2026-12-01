@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "assure",
+  "version": "0.3.1",
+  "description": "Verification in proportion to criticality. Hooks call the assure CLI to inject the repo's level map at session start and to block stopping while changed code fails its fast objectives. Inert in repos without an assurance.yaml.",
+  "author": {
+    "name": "hello-world-bfree"
+  },
+  "homepage": "https://github.com/hello-world-bfree/assure",
+  "repository": "https://github.com/hello-world-bfree/assure",
+  "license": "MIT",
+  "keywords": ["verification", "assurance", "hooks"]
+}

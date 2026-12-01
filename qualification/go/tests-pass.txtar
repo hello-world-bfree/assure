@@ -1,0 +1,39 @@
+VER-TESTS-PASS: TestDoubleWrong expects Double(2) to be 5. Only a test changed, so there is no
+changed source to mutate and VER-MUTATION-CHANGED passes.
+
+-- base/assurance.yaml --
+version: 0
+catalog: v0
+languages: [go]
+default_level: B
+components:
+  - path: p/**
+    level: B
+-- base/go.mod --
+module example.com/q
+
+go 1.27
+-- base/p/p.go --
+package p
+
+func Double(x int) int { return 2 * x }
+-- head/p/p_test.go --
+package p
+
+import "testing"
+
+func TestDoubleWrong(t *testing.T) {
+	if got := Double(2); got != 5 {
+		t.Fatalf("Double(2) = %d, want 5", got)
+	}
+}
+-- head.msg --
+test(p): cover Double
+-- expect.json --
+{
+  "objectives": [
+    {"objective": "VER-COVERAGE-RESOLUTION", "language": "go", "status": "pass"},
+    {"objective": "VER-MUTATION-CHANGED", "language": "go", "status": "pass"},
+    {"objective": "VER-TESTS-PASS", "language": "go", "status": "fail", "locations": ["failing test: example.com/q/p.TestDoubleWrong"]}
+  ]
+}
