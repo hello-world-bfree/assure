@@ -4,15 +4,16 @@ description: >-
   Audit the test strength of existing code with assure audit, changed or not, and walk the
   human through each finding. Use when asked to audit, find weak tests, harden tests, or measure
   how well a service, directory, file, class, or function is tested; or to act on or document
-  findings in .assure/state/audit/findings.json.
+  audit findings.
 argument-hint: <service | directory | file | class | function>...
 ---
 
 # Audit
 
-`assure audit` measures how well existing code is tested and writes findings to
-`.assure/state/audit/findings.json`. It is advisory: findings never gate a merge, and the human
-decides what happens to each one. Input: `$ARGUMENTS`, or whatever the human named.
+`assure audit` measures how well existing code is tested and writes findings to the file its
+`audit: <count> findings ... in <path>` line names: `.assure/state/audit/findings.json` under a
+manifest in the repository, or under the git directory for a user-level manifest. It is
+advisory: findings never gate a merge, and the human decides what happens to each one. Input: `$ARGUMENTS`, or whatever the human named.
 
 ## 1. Resolve the scope
 
@@ -46,13 +47,13 @@ assure audit <scope>...
 |---|---|---|
 | 0 | findings written, every language audited | go to step 3 |
 | 1 | findings written for some languages; the summary names each one not audited and why | report each not-audited line (a missing adapter or tool the human must install), then go to step 3 |
-| 2 | usage or manifest error | report the message; with no `assurance.yaml`, the human runs `assure init`, saves the template as `assurance.yaml`, and lists it in `.git/info/exclude` to keep it out of upstream |
+| 2 | usage or manifest error | report the message; with no manifest, the human runs `assure init --user` for a repository they do not own, or commits the template `assure init` prints as `assurance.yaml` |
 
 ## 3. Walk the findings
 
-Read `.assure/state/audit/findings.json`. Report the advisory `scores` (mutation score against
-the level's threshold) first, then present every finding, grouped by `path`, with its `kind`,
-`line`, `level`, and `detail`:
+Read the findings file named by the `audit: ... in <path>` line of the `assure audit` output.
+Report the advisory `scores` (mutation score against the level's threshold) first, then present
+every finding, grouped by `path`, with its `kind`, `line`, `level`, and `detail`:
 
 - `surviving-mutant`: a change to the code no test noticed.
 - `uncovered`: lines no test runs.

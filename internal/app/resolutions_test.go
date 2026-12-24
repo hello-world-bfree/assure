@@ -22,7 +22,7 @@ func writeResolutions(t fataler, root string, rs []core.Resolution) {
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	putFile(t, root, core.ResolutionsFile, string(data))
+	putFile(t, root, ".assure/"+core.ResolutionsFile, string(data))
 }
 
 func TestRemovableResolutionsAreThoseWhosePathOrFunctionIsGone(t *testing.T) {
@@ -67,7 +67,7 @@ func TestRemovableResolutionsAreThoseWhosePathOrFunctionIsGone(t *testing.T) {
 		cov.Resolutions = all
 		results := []evalResult{{}, {ev: core.Evidence{Coverage: &cov}}, {ev: core.Evidence{Coverage: &cov}}}
 		var rep EvalReport
-		got := removableResolutions(root, results, &rep)
+		got := removableResolutions(root, root+"/.assure", results, &rep)
 		slices.SortFunc(want, func(a, b core.Resolution) int {
 			return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Function, b.Function))
 		})

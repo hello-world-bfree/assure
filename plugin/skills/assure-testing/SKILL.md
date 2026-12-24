@@ -27,6 +27,39 @@ a **property**: generate inputs, assert the invariant. Typical invariants are ro
   measures this: a surviving mutant is a line whose behavior no test observes.
 - Prefer one property to a table of examples: it covers more inputs and is one test to maintain.
 
+## Generators reach every case of the documented rule
+
+When a docstring or spec states a rule over the input (a named set, a rounding step, a precedence
+order, a tolerance), read it as a list of cases and make the generator draw a value for each.
+One example of each input kind covers the kinds, not the rule.
+
+- **Every member of a named set.** Draw from the whole set the rule names. Check any alphabet or
+  exclusion argument against it: a filter can silently drop members.
+- **Values where the operation changes the result.** If the code rounds a duration to the second,
+  whole seconds round and truncate alike. Draw fractional ones, on both sides of a half.
+- **Inputs where two rules both match.** Precedence shows only when it decides the result. If a
+  router tries literal routes before patterns, generate a table holding both `/users/me` and
+  `/users/{id}`, then request `/users/me`. Build the overlap on purpose; independent draws
+  rarely produce it.
+- **Boundaries and repeats by construction.** Mix fixed edge values (zero, empty, the tolerance
+  edge) into the strategy, and draw keys from a small base so they repeat.
+
+Before you finish, name the strategy that draws each case of the rule. Add one for any case that
+has none. The language reference's "Generators and assertions" section has the calls.
+
+## Assertions come from the documentation
+
+Assert what the docstring, spec, or requirement states, and nothing more. Each assertion traces to
+a sentence you can quote.
+
+- Where the documentation is silent (how invalid input is handled, which of several equal
+  candidates wins), leave the behavior unasserted and list it in your report as an open question.
+- Where it states a tolerance, assert within that tolerance, not exact equality.
+
+Outside a bug reproduction, a failing test means one of two things. If it contradicts a sentence
+you can quote, it found a defect: keep it and report the defect. If you can't quote one, remove
+the assertion and report the question.
+
 ## Fail-first for bug fixes
 
 A bug fix starts **red**:
@@ -54,7 +87,8 @@ Uncovered code needs one of four resolutions (`VER-COVERAGE-RESOLUTION`):
 | `dead` | unreachable | report it for deletion |
 | `deactivated` | present but switched off in this build | report it with the switch that disables it |
 
-Resolutions live in `.assure/coverage-resolutions.yaml`, which agents may not edit. Report the
+Resolutions live in `coverage-resolutions.yaml` beside the manifest: in `.assure/` for an
+`assurance.yaml` in the repository, or next to a user-level manifest. Agents may not edit it. Report the
 function, the resolution, and a rationale; a human records it.
 
 ## Reading assure output

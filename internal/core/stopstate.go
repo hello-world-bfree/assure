@@ -11,8 +11,6 @@ import (
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
-const StateDir = ".assure/state"
-
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 func ValidSession(id string) bool { return sessionID.MatchString(id) }
@@ -90,12 +88,12 @@ func NextStop(s StopState, stopHookActive bool, c StopCheck) (StopState, StopAct
 	return s.with(c.Fingerprint, StopCap), StopEscalate
 }
 
-func stopStatePath(root, session string) string {
-	return filepath.Join(root, StateDir, "stop-"+session+".json")
+func stopStatePath(stateDir, session string) string {
+	return filepath.Join(stateDir, "stop-"+session+".json")
 }
 
-func ReadStopState(root, session string) StopState {
-	return readStopState(stopStatePath(root, session))
+func ReadStopState(stateDir, session string) StopState {
+	return readStopState(stopStatePath(stateDir, session))
 }
 
 func readStopState(file string) StopState {
@@ -113,8 +111,8 @@ func readStopState(file string) StopState {
 	return s
 }
 
-func WriteStopState(root, session string, s StopState) error {
-	return writeStopState(stopStatePath(root, session), s)
+func WriteStopState(stateDir, session string, s StopState) error {
+	return writeStopState(stopStatePath(stateDir, session), s)
 }
 
 func writeStopState(file string, s StopState) error {
@@ -145,8 +143,8 @@ func writeState(file string, data []byte) error {
 	return os.Rename(tmp.Name(), file)
 }
 
-func PruneState(root string, maxAge time.Duration, now time.Time) {
-	matches, _ := filepath.Glob(filepath.Join(root, StateDir, "stop-*.json"))
+func PruneState(stateDir string, maxAge time.Duration, now time.Time) {
+	matches, _ := filepath.Glob(filepath.Join(stateDir, "stop-*.json"))
 	for _, f := range matches {
 		if info, err := os.Stat(f); err == nil && now.Sub(info.ModTime()) > maxAge {
 			_ = os.Remove(f)

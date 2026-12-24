@@ -18,7 +18,7 @@ func ResolveTools(m *core.Manifest) ([]LangTools, []string) {
 	var out []LangTools
 	var problems []string
 	for _, lang := range m.Languages {
-		t, err := adapterproto.RunTools(m.Root, lang)
+		t, err := adapterproto.RunTools(m.RepoRoot, lang)
 		switch {
 		case err != nil:
 			problems = append(problems, err.Error())

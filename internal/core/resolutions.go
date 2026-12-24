@@ -10,7 +10,7 @@ import (
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
-const ResolutionsFile = ".assure/coverage-resolutions.yaml"
+const ResolutionsFile = "coverage-resolutions.yaml"
 
 type Resolution struct {
 	Path       string `json:"path"`
@@ -20,15 +20,16 @@ type Resolution struct {
 	Approver   string `json:"approver"`
 }
 
-func LoadResolutions(root string) ([]Resolution, error) {
-	data, err := os.ReadFile(filepath.Join(root, ResolutionsFile))
+func LoadResolutions(configDir string) ([]Resolution, error) {
+	file := filepath.Join(configDir, ResolutionsFile)
+	data, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return ParseResolutions(ResolutionsFile, data)
+	return ParseResolutions(file, data)
 }
 
 func ParseResolutions(file string, data []byte) ([]Resolution, error) {

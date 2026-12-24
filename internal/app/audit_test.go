@@ -325,7 +325,7 @@ func (f auditFixture) checkRuns(t *rapid.T, lang string, e expectedLang, files [
 }
 
 func (f auditFixture) checkRunScope(t *rapid.T, lang string, r auditAdapterRun, want adapterkit.Scope) {
-	langDir := filepath.Join(f.root, AuditDir, lang)
+	langDir := filepath.Join(f.root, ".assure", "state", AuditDir, lang)
 	scope, okScope := flagValueOf(r.argv, "--scope")
 	out, okOut := flagValueOf(r.argv, "--out")
 	if !okScope || !okOut || slices.Contains(r.argv, "--changed-from") {
@@ -379,15 +379,15 @@ func flagValueOf(argv []string, flag string) (string, bool) {
 }
 
 func (f auditFixture) seedStaleAuditDir(t *rapid.T) {
-	dir := filepath.Join(f.root, AuditDir)
+	dir := filepath.Join(f.root, ".assure", "state", AuditDir)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("%v", err)
 	}
 	if rapid.Bool().Draw(t, "audit dir is a stale file") {
-		putFile(t, f.root, AuditDir, "stale\n")
+		putFile(t, f.root, filepath.Join(".assure", "state", AuditDir), "stale\n")
 		return
 	}
-	putFile(t, f.root, filepath.Join(AuditDir, "stale", "scope.json"), "[]")
+	putFile(t, f.root, filepath.Join(".assure", "state", AuditDir, "stale", "scope.json"), "[]")
 }
 
 func (f auditFixture) installDraw(t *rapid.T, d auditDraw) {
@@ -436,7 +436,7 @@ func (f auditFixture) checkLanguage(t *rapid.T, d auditDraw, m *core.Manifest, l
 }
 
 func (f auditFixture) checkAuditDir(t *rapid.T, langsInScope []string) {
-	entries, err := os.ReadDir(filepath.Join(f.root, AuditDir))
+	entries, err := os.ReadDir(filepath.Join(f.root, ".assure", "state", AuditDir))
 	if err != nil {
 		t.Fatalf("reading the audit dir: %v; every successful audit writes its findings file there", err)
 	}
@@ -451,7 +451,7 @@ func (f auditFixture) checkAuditDir(t *rapid.T, langsInScope []string) {
 		t.Fatalf("audit dir holds %q, want exactly the languages in scope %q; a previous audit's leftovers must not pass for this audit's scope", dirs, langsInScope)
 	}
 	for _, lang := range langsInScope {
-		if _, err := adapterkit.ReadScope(filepath.Join(f.root, AuditDir, lang, "scope.json")); err != nil {
+		if _, err := adapterkit.ReadScope(filepath.Join(f.root, ".assure", "state", AuditDir, lang, "scope.json")); err != nil {
 			t.Fatalf("%s scope file: %v; each language in scope gets its scope file even when its adapter cannot run", lang, err)
 		}
 	}
@@ -462,7 +462,7 @@ func TestAuditRunsListedApplicableObjectivesTestsFirstAndReportsEveryLanguage(t 
 	rapid.Check(t, func(t *rapid.T) {
 		d := drawAudit(t)
 		putFile(t, f.root, "assurance.yaml", d.manifest())
-		m, err := core.LoadManifest(filepath.Join(f.root, "assurance.yaml"))
+		m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(f.root, "assurance.yaml")))
 		if err != nil {
 			t.Fatalf("%v", err)
 		}
@@ -498,13 +498,13 @@ func TestAuditRunsListedApplicableObjectivesTestsFirstAndReportsEveryLanguage(t 
 
 var unwritableAuditStates = map[string]func(t fataler, root string){
 	"state dir is a file": func(t fataler, root string) {
-		putFile(t, root, filepath.Dir(AuditDir), "not a directory\n")
+		putFile(t, root, filepath.Join(".assure", "state"), "not a directory\n")
 	},
 	"state dir is a dangling symlink": func(t fataler, root string) {
 		if err := os.MkdirAll(filepath.Join(root, ".assure"), 0o755); err != nil {
 			t.Fatalf("%v", err)
 		}
-		if err := os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(root, filepath.Dir(AuditDir))); err != nil {
+		if err := os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(root, filepath.Join(".assure", "state"))); err != nil {
 			t.Fatalf("%v", err)
 		}
 	},
@@ -516,7 +516,7 @@ func TestAuditThatCannotWriteItsScopeFilesFailsBeforeRunningAnyAdapter(t *testin
 		f.install(t, lang, auditObjectives, responsesFor(lang, auditTests, "green"))
 	}
 	putFile(t, f.root, "assurance.yaml", "version: 0\ncatalog: v0\nlanguages: [xx, yy]\ndefault_level: A\ncomponents: []\n")
-	m, err := core.LoadManifest(filepath.Join(f.root, "assurance.yaml"))
+	m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(f.root, "assurance.yaml")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestAuditThatCannotWriteItsScopeFilesFailsBeforeRunningAnyAdapter(t *testin
 func TestAuditFailsWhenAScopeFilePathIsADirectory(t *testing.T) {
 	f := newAuditFixture(t)
 	putFile(t, f.root, "assurance.yaml", "version: 0\ncatalog: v0\nlanguages: [xx]\ndefault_level: A\ncomponents: []\n")
-	m, err := core.LoadManifest(filepath.Join(f.root, "assurance.yaml"))
+	m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(f.root, "assurance.yaml")))
 	if err != nil {
 		t.Fatal(err)
 	}

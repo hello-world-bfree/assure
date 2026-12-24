@@ -185,8 +185,8 @@ func TestSessionStartInjectsContextAndWritesNoState(t *testing.T) {
 		t.Fatalf("got %d %v", code, out)
 	}
 	var written []string
-	_ = filepath.WalkDir(filepath.Join(root, core.StateDir), func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && p != filepath.Join(root, adapterproto.CacheFile) {
+	_ = filepath.WalkDir(filepath.Join(root, ".assure", "state"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && p != filepath.Join(root, ".assure", "state", adapterproto.CacheFile) {
 			written = append(written, p)
 		}
 		return nil
@@ -265,7 +265,7 @@ func TestWrongEventInputBlocksStop(t *testing.T) {
 func TestBrokenManifestAtStopAllowsWithMessage(t *testing.T) {
 	root := fixture(t)
 	writeFile(t, root, "assurance.yaml", manifest+"authority: ci\n")
-	_, loadErr := core.LoadManifest(filepath.Join(root, "assurance.yaml"))
+	_, loadErr := core.LoadManifest(core.InRepoLocation(filepath.Join(root, "assurance.yaml")))
 	if loadErr == nil {
 		t.Fatal("fixture manifest loads; the case needs one that does not")
 	}

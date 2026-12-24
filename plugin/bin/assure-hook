@@ -1,10 +1,15 @@
 #!/bin/sh
-expected=3
+expected=4
 event=$1
 
+# With no user-level manifests, a repository without assurance.yaml never starts the binary.
+# With them, the binary's discovery decides, and it exits 0 silently when none applies.
 dir=$PWD
 while [ ! -f "$dir/assurance.yaml" ]; do
-  [ "$dir" = / ] && exit 0
+  if [ "$dir" = / ]; then
+    [ -d "${HOME:-/nonexistent}/.config/assure/repos" ] || exit 0
+    break
+  fi
   dir=$(dirname "$dir")
 done
 

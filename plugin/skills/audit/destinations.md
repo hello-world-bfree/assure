@@ -12,7 +12,8 @@ Take the first that exists:
    YAML frontmatter. The repository must not track this file; when `git ls-files` lists it, stop
    and tell the human, because a committed command would run for everyone who audits.
 2. `$HOME/.config/assure/audit.yaml`: the `audit.destination` key.
-3. Neither: a `file` destination at `.assure/state/audit/documented.md`.
+3. Neither: a `file` destination at `documented.md` in the directory holding the findings file
+   (`.assure/state/audit/` under a manifest in the repository).
 
 `audit.destination` is one map:
 
@@ -26,10 +27,11 @@ and send nothing.
 
 ## Send each documented finding
 
-Extract one finding at a time from the findings file:
+Extract one finding at a time from the findings file, the path at the end of the
+`audit: ... in <path>` line of the `assure audit` output:
 
 ```sh
-jq -c --arg id "$ID" '.findings[] | select(.id == $id)' .assure/state/audit/findings.json
+jq -c --arg id "$ID" '.findings[] | select(.id == $id)' "$FINDINGS"
 ```
 
 **file**: skip the finding when `grep -qF "## $ID " "$path"` succeeds; otherwise append it:

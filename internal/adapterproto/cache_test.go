@@ -28,7 +28,7 @@ func runs(t *testing.T, root string) int {
 
 func mustDescribe(t *testing.T, root string) {
 	t.Helper()
-	ds, errs := Descriptions(root, []string{"go"})
+	ds, errs := Descriptions(root, root, []string{"go"})
 	if len(errs) > 0 || ds["go"].Claims[0] != "**/*.go" {
 		t.Fatalf("descriptions %v errors %v", ds, errs)
 	}
@@ -118,7 +118,7 @@ func TestFailedRefreshLeavesNoUsableEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		ds, errs := Descriptions(root, []string{"go"})
+		ds, errs := Descriptions(root, root, []string{"go"})
 		if _, ok := ds["go"]; ok || errs["go"] == nil {
 			t.Fatalf("broken adapter still produced a description: %v %v", ds, errs)
 		}
@@ -130,7 +130,7 @@ func TestMissingAdapterIsAnErrorEvenWithCache(t *testing.T) {
 	countingAdapter(t, root)
 	mustDescribe(t, root)
 	t.Setenv("PATH", t.TempDir())
-	if ds, errs := Descriptions(root, []string{"go"}); len(ds) != 0 || errs["go"] == nil {
+	if ds, errs := Descriptions(root, root, []string{"go"}); len(ds) != 0 || errs["go"] == nil {
 		t.Fatalf("cache served a language whose adapter is gone: %v %v", ds, errs)
 	}
 }

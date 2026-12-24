@@ -1,0 +1,13 @@
+--- a/src/departments.py	2026-12-22 08:32:04.843836729 -0500
++++ b/src/departments.py	2026-12-22 08:32:04.844860787 -0500
+@@ -74,8 +74,8 @@
+ ),
+ parsed AS (
+     SELECT amount,
+-           trim(dept, ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)) AS value,
+-           trim(regexp_replace(value, '[ \t\n\r\f\v]*\([^)]+\)$', ''), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)) AS bare,
++           trim(dept, ' ' || chr(9) || chr(10) || chr(13)) AS value,
++           trim(regexp_replace(value, '[ \t\n\r\f\v]*\([^)]+\)$', ''), ' ' || chr(9) || chr(10) || chr(13)) AS bare,
+            NULLIF(regexp_extract(value, '\(([0-9.]+)\)$', 1), '') AS code
+     FROM lines
+ ),

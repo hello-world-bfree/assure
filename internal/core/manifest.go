@@ -3,10 +3,9 @@ package core
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 
+	"github.com/hello-world-bfree/assure/internal/decode"
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
@@ -20,51 +19,38 @@ type Component struct {
 }
 
 type Manifest struct {
-	Root           string
+	RepoRoot       string
+	ConfigDir      string
+	StateDir       string
 	DefaultLevel   Level
 	Languages      []string
 	Components     []Component
 	RequireFixTest bool
 	Catalog        Catalog
 	Warnings       []schemas.Violation
+
+	matchPos *decode.Pos
 }
 
-var ErrNoManifest = errors.New("no " + ManifestName + " found in this directory or any parent")
+var ErrNoManifest = errors.New("no " + ManifestName + " in this directory or any parent, and no user-level manifest for this repository's origin")
 
-func FindManifest(dir string) (string, error) {
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		return "", err
-	}
-	for {
-		p := filepath.Join(dir, ManifestName)
-		if _, err := os.Stat(p); err == nil {
-			return p, nil
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return "", err
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", ErrNoManifest
-		}
-		dir = parent
-	}
-}
-
-func LoadManifest(file string) (*Manifest, error) {
-	file, err := filepath.Abs(file)
+func LoadManifest(loc Location) (*Manifest, error) {
+	data, err := os.ReadFile(loc.File)
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(file)
+	m, err := parseManifest(loc.File, data)
 	if err != nil {
 		return nil, err
 	}
-	m, err := parseManifest(file, data)
-	if err != nil {
-		return nil, err
+	m.RepoRoot, m.ConfigDir, m.StateDir = loc.RepoRoot, loc.ConfigDir, loc.StateDir
+	m.Warnings = append(m.Warnings, loc.Warnings...)
+	if loc.Kind == InRepo && m.matchPos != nil {
+		m.Warnings = append(m.Warnings, schemas.Violation{
+			Line: m.matchPos.Line, Column: m.matchPos.Column, Location: "/match", Keyword: "match",
+			Message: "match: applies only to a user-level manifest and is ignored in a repository's own " + ManifestName,
+		})
 	}
-	m.Root = filepath.Dir(file)
 	return m, nil
 }
 
@@ -101,6 +87,10 @@ func parseManifest(file string, data []byte) (*Manifest, error) {
 		return nil, err
 	}
 	m.Warnings = tieWarnings(m.Components, doc.Pos)
+	if _, ok := v["match"]; ok {
+		pos := doc.Pos["/match"]
+		m.matchPos = &pos
+	}
 	return m, nil
 }
 

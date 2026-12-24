@@ -1,7 +1,7 @@
 # assure plugin
 
-Claude Code hooks for repos that adopt assure with an `assurance.yaml`. In any other repo
-the hooks exit immediately and do nothing.
+Claude Code hooks for repos that adopt assure with an `assurance.yaml`, in the repository or at
+the user level. In any other repo the hooks exit immediately and do nothing.
 
 | Event | What happens |
 |---|---|
@@ -11,7 +11,7 @@ the hooks exit immediately and do nothing.
 No hook restricts which files the agent edits. The Stop hook is early warning; the verdict is
 `assure evaluate`, run locally or in CI.
 
-See [Solo, local-only](#solo-local-only) for using the plugin on a project that has not adopted it.
+See [User-level manifests](#user-level-manifests) for using the plugin on a project that has not adopted it.
 
 ## Subagents
 
@@ -33,18 +33,27 @@ prompts say which files each should edit, and nothing enforces it.
 | `/assure:bugfix <issue\|seed>` | by you | Verifier writes a failing test, implementer fixes it, fast check passes; you commit with a `fix(<scope>):` subject |
 | `audit` | by the model when you ask to audit or harden tests, or `/assure:audit <scope>` | Runs `assure audit` on what you name (down to one function), then walks each finding: pass, act (verifier hardens it), or document (to the file or command destination you configure). You commit hardening tests with a `test(<scope>):` subject, separate from any `fix` commit |
 
-## Solo, local-only
+## User-level manifests
 
 You can hold your own changes to assure on a project that has not adopted it, such as an
-open-source project. The project never sees the manifest.
+open-source project. The manifest lives under your home directory, and assure writes nothing to
+the work tree.
 
 1. Install `assure` and the adapters as in [INSTALL.md](INSTALL.md).
-2. Write `assurance.yaml` at the repository root, and keep it and `.assure/` out of git by adding both to `.git/info/exclude`:
+2. In a clone, write the manifest template for the clone's `origin`, then edit the file it names:
 
+   ```sh
+   assure init --user
    ```
-   assurance.yaml
-   .assure/
-   ```
+
+   The path is `~/.config/assure/repos/<origin>/assurance.yaml`, where `<origin>` is the `origin`
+   URL without scheme, user, port, or `.git`: `github.com/org/repo`. Every clone and worktree with
+   that origin uses it. To use it for a fork as well, list the fork's URL under `match:`.
+   `waivers.yaml` and `coverage-resolutions.yaml` go beside it. Run state goes under each
+   worktree's git directory, at `.git/assure/state/` in the main worktree.
+
+   When the repository has its own `assurance.yaml`, that one is used and assure warns that the
+   user-level manifest is ignored.
 
 3. Pin tool versions in an untracked file if you like, such as `mise.local.toml`. An untracked
    pin is listed in the summary and changes no verdict.

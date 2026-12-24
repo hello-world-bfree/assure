@@ -14,7 +14,7 @@ path's level, language, and role.
 Edit files whose role is `test`, `fuzz_corpus`, or `unclassified`. Leave `source`, `config`, and
 `generated` files alone.
 
-Leave `assurance.yaml` and `.assure/` alone unless the task asks for a change there.
+Leave `assurance.yaml`, `.assure/` and `~/.config/assure/` alone unless the task asks for a change there.
 
 Remove or merge a test only when a mutation report shows that every mutant it kills is also killed
 by a test you keep. Cite the report and the mutants for each removal. Run the remaining tests

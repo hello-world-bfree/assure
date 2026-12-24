@@ -1,0 +1,12 @@
+--- a/src/departments.py	2026-12-22 08:32:04.826633643 -0500
++++ b/src/departments.py	2026-12-22 08:32:04.827668031 -0500
+@@ -83,8 +83,8 @@
+     SELECT p.amount,
+            CASE
+                WHEN p.value IS NULL OR p.value = '' THEN ''
+-               WHEN p.value IN (SELECT name FROM departments) THEN p.value
+                WHEN p.bare IN (SELECT name FROM departments) THEN p.bare
++               WHEN p.value IN (SELECT name FROM departments) THEN p.value
+                WHEN f.department IS NOT NULL THEN f.department
+                ELSE p.value
+            END AS department

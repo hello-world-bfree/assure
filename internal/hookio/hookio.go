@@ -13,7 +13,7 @@ import (
 	"github.com/hello-world-bfree/assure/internal/core"
 )
 
-const Protocol = 3
+const Protocol = 4
 
 const (
 	maxInput   = 16 << 20
@@ -168,13 +168,16 @@ func sessionStart(in input) response {
 		return failure("session-start", err)
 	}
 	var notes []string
+	for _, w := range m.Warnings {
+		notes = append(notes, "warning: "+core.ManifestName+": "+w.String())
+	}
 	_, failures, cacheErr := app.LoadRoles(m)
 	for _, e := range append(failures, cacheErr) {
 		if e != nil {
 			notes = append(notes, "warning: "+e.Error())
 		}
 	}
-	core.PruneState(m.Root, pruneAge, time.Now())
+	core.PruneState(m.StateDir, pruneAge, time.Now())
 	text := core.RenderContext(m, nil)
 	if len(notes) > 0 {
 		text = strings.Join(notes, "\n") + "\n\n" + text
@@ -245,8 +248,8 @@ func stop(in input) response {
 		return manifestUnavailable(err)
 	}
 	si := stopInput{rep: app.FastCheck(m, "HEAD", in.SessionID), active: in.StopHookActive != nil && *in.StopHookActive}
-	next, resp := decideStop(si, core.ReadStopState(m.Root, in.SessionID))
-	if err := core.WriteStopState(m.Root, in.SessionID, next); err != nil && resp.out != nil {
+	next, resp := decideStop(si, core.ReadStopState(m.StateDir, in.SessionID))
+	if err := core.WriteStopState(m.StateDir, in.SessionID, next); err != nil && resp.out != nil {
 		o := *resp.out
 		note := "\nwarning: could not record the retry count: " + err.Error() + "\n"
 		if o.Decision == "block" {

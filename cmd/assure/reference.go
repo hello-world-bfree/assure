@@ -34,7 +34,7 @@ func runReference(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "assure: no installed adapter provides a %q reference; available: %s\n", args[0], list)
 		return 1
 	}
-	out, err := adapterproto.Reference(m.Root, lang)
+	out, err := adapterproto.Reference(m.RepoRoot, lang)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "assure: %v\n", err)
 		return 1

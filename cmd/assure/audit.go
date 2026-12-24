@@ -29,11 +29,12 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 	}
 	m, err := app.ManifestFor(wd)
 	if errors.Is(err, core.ErrNoManifest) {
-		return fail(2, fmt.Errorf("%w; run `assure init` to adopt assure in this repository", err))
+		return fail(2, fmt.Errorf("%w; run `assure init` to adopt assure in this repository, or `assure init --user` to keep the manifest outside it", err))
 	}
 	if err != nil {
 		return fail(2, err)
 	}
+	printWarnings(stderr, m)
 	scope, err := app.ResolveScope(m, wd, args)
 	if _, ok := errors.AsType[*app.UsageError](err); ok {
 		return fail(2, err)
@@ -53,7 +54,7 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		}
 		b.WriteString("\n")
 	}
-	notAudited, err := auditSummary(&b, app.AuditFindingsPath(m.Root))
+	notAudited, err := auditSummary(&b, app.AuditFindingsPath(m.StateDir))
 	if err != nil {
 		return fail(1, err)
 	}

@@ -3,6 +3,13 @@
 How `assure-adapter-go` turns Go tests into evidence. Read this with the `assure-testing` skill; this
 file covers only what is specific to Go.
 
+- [Running tests](#running-tests)
+- [Properties with `pgregory.net/rapid`](#properties-with-pgregorynetrapid)
+- [Generators and assertions](#generators-and-assertions)
+- [Native fuzz targets](#native-fuzz-targets)
+- [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
+- [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
+
 ## Running tests
 
 `VER-TESTS-PASS` runs, per module, for the packages with a changed file:
@@ -39,6 +46,51 @@ func TestRoundTrip(t *testing.T) {
   interface such as `interface{ Helper(); Fatalf(string, ...any) }`.
 - A failing property writes a fail file under `testdata/rapid/`. Do not commit it; add
   `**/testdata/rapid/` to `.gitignore`.
+
+## Generators and assertions
+
+The rapid calls for the skill's generator and assertion rules. They are checked against rapid
+v1.3.0's documentation and compiled, but the evals don't cover them; only the Python ones are
+tested against agent runs.
+
+```go
+// Every member of a named set.
+var separators = []string{"-", "_", ".", "/"} // the set the docstring names
+var sku = rapid.Custom(func(t *rapid.T) string {
+	parts := rapid.SliceOfN(rapid.StringMatching(`[A-C1-3]{1,4}`), 2, 4).Draw(t, "parts")
+	return strings.Join(parts, rapid.SampledFrom(separators).Draw(t, "sep"))
+})
+
+// Values where the operation changes the result: whole seconds round and truncate alike.
+var duration = rapid.OneOf(
+	rapid.Just(0.0),
+	rapid.Just(0.5),
+	rapid.Map(rapid.IntRange(0, 1e7), func(ms int) float64 { return float64(ms) / 1000 }),
+)
+
+type routeCase struct {
+	routes []string
+	path   string
+}
+
+// Inputs where two rules both match: the path matches a literal route and a pattern.
+var overlappingRoutes = rapid.Custom(func(t *rapid.T) routeCase {
+	path := rapid.SampledFrom([]string{"/users/me", "/users/new"}).Draw(t, "path")
+	routes := rapid.Permutation([]string{path, "/users/{id}", "/health"}).Draw(t, "routes")
+	return routeCase{routes, path}
+})
+
+// Repeated keys: items drawn from a small base.
+func repeated[V any](item *rapid.Generator[V]) *rapid.Generator[[]V] {
+	return rapid.Custom(func(t *rapid.T) []V {
+		base := rapid.SliceOfN(item, 1, 3).Draw(t, "base")
+		return rapid.SliceOfN(rapid.SampledFrom(base), 0, 60).Draw(t, "items")
+	})
+}
+```
+
+For a documented tolerance, assert `math.Abs(got-want) <= 0.001` and print both values in the
+failure message.
 
 ## Native fuzz targets
 

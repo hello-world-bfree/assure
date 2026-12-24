@@ -42,7 +42,7 @@ func TestSessionStartWithoutWarningsIsExactlyTheContext(t *testing.T) {
 	root := fixture(t)
 	_, out, _ := hook("session-start", payload(t, "session-start-startup", root, nil))
 	ctx, _ := out["hookSpecificOutput"].(map[string]any)["additionalContext"].(string)
-	m, err := core.LoadManifest(filepath.Join(root, "assurance.yaml"))
+	m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(root, "assurance.yaml")))
 	if err != nil {
 		t.Fatal(err)
 	}

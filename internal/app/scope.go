@@ -98,7 +98,7 @@ func assembleScope(sels []selection, claims map[string]adapterproto.File) ([]Sco
 }
 
 func scopeCandidates(m *core.Manifest) (map[string]bool, error) {
-	out, err := gitBytes(m.Root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	out, err := gitBytes(m.RepoRoot, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func scopeCandidates(m *core.Manifest) (map[string]bool, error) {
 		if p == "" || candidates[p] {
 			continue
 		}
-		ok, err := exists(m.Root, p)
+		ok, err := exists(m.RepoRoot, p)
 		if err != nil {
 			return nil, err
 		}
@@ -127,7 +127,7 @@ func classifyScope(m *core.Manifest, matched map[string]bool) (map[string]adapte
 	}
 	slices.Sort(paths)
 	for _, lang := range m.Languages {
-		files, err := adapterproto.Classify(m.Root, lang, paths)
+		files, err := adapterproto.Classify(m.RepoRoot, lang, paths)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +156,7 @@ func selectScope(m *core.Manifest, cwd, arg string, candidates map[string]bool) 
 	if sp, ok := statScope(m, cwd, arg); ok {
 		switch {
 		case !sp.inside:
-			return usage("is outside the manifest root " + m.Root)
+			return usage("is outside the manifest root " + m.RepoRoot)
 		case !sp.dir && !candidates[sp.rel]:
 			return usage("is neither tracked nor an untracked, non-ignored file, so it is not in scope")
 		case !sp.dir:
@@ -221,13 +221,13 @@ func parseScopeRange(m *core.Manifest, sp scopePath, spec string, candidates map
 	case start < 1 || start > end:
 		return rng, "range must satisfy 1 <= start <= end"
 	case !sp.inside:
-		return rng, "is outside the manifest root " + m.Root
+		return rng, "is outside the manifest root " + m.RepoRoot
 	case sp.dir:
 		return rng, "a line range needs a file, not a directory"
 	case !candidates[sp.rel]:
 		return rng, "matches no file the manifest classifies as source or test"
 	}
-	n, err := lineCount(filepath.Join(m.Root, filepath.FromSlash(sp.rel)))
+	n, err := lineCount(filepath.Join(m.RepoRoot, filepath.FromSlash(sp.rel)))
 	if err != nil {
 		return rng, err.Error()
 	}

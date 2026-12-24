@@ -126,7 +126,7 @@ func TestAuditExitAndSummaryReportFindingsAndEveryLanguageNotAudited(t *testing.
 	f := newAuditPlanFixture(t)
 	writeOrFail(t, filepath.Join(f.root, "assurance.yaml"), "version: 0\ncatalog: v0\nlanguages: [xx, yy]\ndefault_level: A\ncomponents:\n  - {path: '**', level: A, inputs: true}\n")
 	findingsPath := filepath.Join(f.root, auditStateDir, "findings.json")
-	reportPath := filepath.Join(f.root, filepath.FromSlash(app.ReportFile))
+	reportPath := filepath.Join(f.root, ".assure", "state", app.ReportFile)
 	rapid.Check(t, func(t *rapid.T) {
 		states := map[string]string{}
 		survivors := map[string][]int{}

@@ -426,7 +426,7 @@ func TestAuditRunsOnlyApplicableListedAuditObjectivesTestsFirst(t *testing.T) {
 			f.install(t, lang, listed[lang], map[string]string{objTests + ".json": testsRun, objTests + ".ev": junit})
 		}
 		args := drawAuditScope(t)
-		m, err := core.LoadManifest(filepath.Join(f.root, "assurance.yaml"))
+		m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(f.root, "assurance.yaml")))
 		if err != nil {
 			t.Fatalf("%v", err)
 		}

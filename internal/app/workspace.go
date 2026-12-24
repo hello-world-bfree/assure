@@ -11,7 +11,7 @@ import (
 )
 
 func LoadRoles(m *core.Manifest) (roles core.Roles, failures []error, cacheErr error) {
-	ds, errs := adapterproto.Descriptions(m.Root, m.Languages)
+	ds, errs := adapterproto.Descriptions(m.RepoRoot, m.StateDir, m.Languages)
 	for _, lang := range m.Languages {
 		if err := errs[lang]; err != nil {
 			failures = append(failures, err)
@@ -50,7 +50,7 @@ func ManifestFor(dir string) (*core.Manifest, error) {
 }
 
 func References(m *core.Manifest) (map[string]string, []error) {
-	ds, errs := adapterproto.Descriptions(m.Root, m.Languages)
+	ds, errs := adapterproto.Descriptions(m.RepoRoot, m.StateDir, m.Languages)
 	out := map[string]string{}
 	for _, lang := range m.Languages {
 		if d, ok := ds[lang]; ok && d.Reference != "" {

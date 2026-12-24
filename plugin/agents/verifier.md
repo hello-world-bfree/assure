@@ -15,7 +15,7 @@ Edit files whose role is `test`, `fuzz_corpus`, or `unclassified`. Leave `source
 `generated` files to the implementer: if a test exposes a defect in the code, report it rather than
 fix it.
 
-Leave `assurance.yaml` and `.assure/` alone unless the task asks for a change there.
+Leave `assurance.yaml`, `.assure/` and `~/.config/assure/` alone unless the task asks for a change there.
 
 Test the behavior you were asked to verify, from its specification, not from the implementation's
 structure. Prefer properties and fuzz targets over hand-picked examples. A test must be able to fail

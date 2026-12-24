@@ -1,0 +1,13 @@
+--- a/src/bridge.py	2026-12-20 23:30:41.981137887 -0500
++++ b/src/bridge.py	2026-12-20 23:30:41.982879910 -0500
+@@ -39,7 +39,7 @@
+         s[3] += c.actual_paying * c.actual_price - c.forecast_paying * c.forecast_price
+         dq = c.actual_paying - c.forecast_paying
+         dp = c.actual_price - c.forecast_price
+-        s[0] += dq * c.forecast_price
+-        s[1] += dp * c.forecast_paying
+-        s[2] += dq * dp
++        s[0] += round(dq * c.forecast_price, 2)
++        s[1] += round(dp * c.forecast_paying, 2)
++        s[2] += round(dq * dp, 2)
+     return {p: Bridge(*(round(x, 2) for x in s)) for p, s in sums.items()}

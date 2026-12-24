@@ -1,4 +1,7 @@
-.assure/state/
+**/.assure/state/
 /assure
 /adapters/*/assure-adapter-*/assure-adapter-*
 **/testdata/rapid/
+/evals/assure-testing/results/
+/.cache/
+!/CLAUDE.md

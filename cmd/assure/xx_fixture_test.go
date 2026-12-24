@@ -93,7 +93,7 @@ func detailWith(e app.Entry, parts ...string) bool {
 func rawReport(t *testing.T, r repo) map[string]json.RawMessage {
 	t.Helper()
 	readReport(t, r)
-	data, err := os.ReadFile(filepath.Join(r.root, app.ReportFile))
+	data, err := os.ReadFile(filepath.Join(r.root, ".assure", "state", app.ReportFile))
 	if err != nil {
 		t.Fatal(err)
 	}

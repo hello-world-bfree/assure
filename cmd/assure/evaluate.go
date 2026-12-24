@@ -18,7 +18,7 @@ func runEvaluate(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	ref := fs.String("changed-from", "", "git ref whose diff to the working tree, plus untracked files, is the changed set")
 	mergeWith := fs.String("merge-base-with", "", "git ref whose merge base with HEAD is the changed-from point")
-	report := fs.String("report", "", "report path (default <root>/"+app.ReportFile+")")
+	report := fs.String("report", "", "report path (default <state dir>/"+app.ReportFile+"; <state dir> is .assure/state for a manifest in the repository)")
 	date := fs.String("date", time.Now().UTC().Format(time.DateOnly), "evaluation date, YYYY-MM-DD, for waiver expiry")
 	const use = "usage: assure evaluate (--changed-from <ref> | --merge-base-with <ref>) [--report <path>] [--date YYYY-MM-DD]"
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || (*ref == "") == (*mergeWith == "") {
@@ -33,6 +33,7 @@ func runEvaluate(args []string, stdout, stderr io.Writer) int {
 	if m == nil {
 		return 2
 	}
+	printWarnings(stderr, m)
 	from, err := changedFrom(m, *ref, *mergeWith)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "assure: %v\n", err)
@@ -43,7 +44,7 @@ func runEvaluate(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "assure: %v\n", err)
 		return 2
 	}
-	if err := writeReport(rep, cmp.Or(*report, filepath.Join(m.Root, app.ReportFile))); err != nil {
+	if err := writeReport(rep, cmp.Or(*report, filepath.Join(m.StateDir, app.ReportFile))); err != nil {
 		_, _ = fmt.Fprintf(stderr, "assure: %v\n", err)
 		return 2
 	}
@@ -61,7 +62,7 @@ func changedFrom(m *core.Manifest, ref, mergeWith string) (string, error) {
 	if mergeWith == "" {
 		return ref, nil
 	}
-	return app.MergeBase(m.Root, mergeWith)
+	return app.MergeBase(m.RepoRoot, mergeWith)
 }
 
 func writeReport(rep app.EvalReport, path string) error {

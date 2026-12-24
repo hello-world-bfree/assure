@@ -21,7 +21,7 @@ const (
 	RunTimeout      = 150 * time.Second
 	EvaluateTimeout = 10 * time.Minute
 	AuditTimeout    = 0
-	EvidenceDir     = ".assure/state/evidence"
+	EvidenceDir     = "evidence"
 )
 
 type Result struct {
@@ -181,8 +181,8 @@ func FastCheck(m *core.Manifest, ref, label string) Report {
 }
 
 func check(m *core.Manifest, ref, label string, keep func(string, adapterproto.Objective) bool) Report {
-	ref = fastRef(m.Root, ref)
-	changed, err := ChangedFiles(m.Root, ref)
+	ref = fastRef(m.RepoRoot, ref)
+	changed, err := ChangedFiles(m.RepoRoot, ref)
 	if err != nil {
 		return Report{Results: []Result{problem("-", "changed-files", err)}}
 	}
@@ -190,18 +190,18 @@ func check(m *core.Manifest, ref, label string, keep func(string, adapterproto.O
 	if len(changed) == 0 {
 		return rep
 	}
-	descs, errs := adapterproto.Descriptions(m.Root, m.Languages)
+	descs, errs := adapterproto.Descriptions(m.RepoRoot, m.StateDir, m.Languages)
 	for _, lang := range m.Languages {
 		if err := errs[lang]; err != nil {
 			rep.Results = append(rep.Results, problem(lang, "describe", err))
 		}
 	}
-	ws, err := core.LoadWaivers(m.Root)
+	ws, err := core.LoadWaivers(m.ConfigDir)
 	if err != nil {
 		rep.Results = append(rep.Results, problem("-", "waivers", err))
 	}
 	date := time.Now().UTC().Format(time.DateOnly)
-	jobs, bad := plan(m, descs, changed, filepath.Join(m.Root, EvidenceDir, label), keep)
+	jobs, bad := plan(m, descs, changed, filepath.Join(m.StateDir, EvidenceDir, label), keep)
 	rep.Results = append(rep.Results, bad...)
 	results := make([]Result, len(jobs))
 	var wg sync.WaitGroup
@@ -269,9 +269,9 @@ func collect(m *core.Manifest, j job, ref string, timeout time.Duration) (core.E
 	var run adapterproto.Run
 	var err error
 	if j.scope != "" {
-		run, err = adapterproto.RunObjectiveScope(m.Root, j.lang, j.obj.ID, j.scope, j.out, timeout)
+		run, err = adapterproto.RunObjectiveScope(m.RepoRoot, j.lang, j.obj.ID, j.scope, j.out, timeout)
 	} else {
-		run, err = adapterproto.RunObjective(m.Root, j.lang, j.obj.ID, ref, j.out, timeout)
+		run, err = adapterproto.RunObjective(m.RepoRoot, j.lang, j.obj.ID, ref, j.out, timeout)
 	}
 	if err != nil {
 		return core.Evidence{Problems: []string{err.Error()}, Errs: []error{err}}, adapterproto.Run{}
@@ -425,7 +425,7 @@ func readCoverage(m *core.Manifest, data []byte, ev *core.Evidence) {
 		ev.Problems = append(ev.Problems, err.Error())
 		return
 	}
-	res, err := core.LoadResolutions(m.Root)
+	res, err := core.LoadResolutions(m.ConfigDir)
 	if err != nil {
 		ev.Problems = append(ev.Problems, err.Error())
 		return

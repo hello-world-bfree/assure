@@ -22,7 +22,7 @@ func evidenceManifest(t fataler, dir string) *core.Manifest {
 	if err := os.WriteFile(file, []byte("version: 0\ncatalog: v0\nlanguages: [go]\ndefault_level: B\ncomponents:\n  - {path: 'low/**', level: C}\n"), 0o644); err != nil {
 		t.Fatalf("%v", err)
 	}
-	m, err := core.LoadManifest(file)
+	m, err := core.LoadManifest(core.InRepoLocation(file))
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -102,10 +102,10 @@ func TestReadEvidenceCoverageCarriesLinesFunctionsAndResolutions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.MkdirAll(filepath.Join(m.Root, ".assure"), 0o755); err != nil {
+			if err := os.MkdirAll(m.ConfigDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(m.Root, core.ResolutionsFile), data, 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(m.ConfigDir, core.ResolutionsFile), data, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -122,10 +122,10 @@ func TestReadEvidenceCoverageCarriesLinesFunctionsAndResolutions(t *testing.T) {
 
 func TestReadEvidenceMalformedInputIsAProblemNotEvidence(t *testing.T) {
 	m := evidenceManifest(t, t.TempDir())
-	if err := os.MkdirAll(filepath.Join(m.Root, ".assure"), 0o755); err != nil {
+	if err := os.MkdirAll(m.ConfigDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(m.Root, core.ResolutionsFile), []byte(`[{"path": "a.go"}]`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(m.ConfigDir, core.ResolutionsFile), []byte(`[{"path": "a.go"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cases := map[string]string{

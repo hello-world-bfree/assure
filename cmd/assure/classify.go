@@ -36,7 +36,7 @@ func runClassify(args []string, stdout, stderr io.Writer) int {
 	}
 	claims := map[string]claim{}
 	for _, lang := range m.Languages {
-		files, err := adapterproto.Classify(m.Root, lang, rels)
+		files, err := adapterproto.Classify(m.RepoRoot, lang, rels)
 		if err != nil {
 			return fail(err)
 		}

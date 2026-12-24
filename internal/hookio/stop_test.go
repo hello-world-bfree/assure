@@ -149,7 +149,7 @@ func FuzzStopRejectsUndecodableInput(f *testing.F) {
 
 func TestStopIgnoresExpiredWaiver(t *testing.T) {
 	root := goFixtureWith(t, func(root string) {
-		writeFile(t, root, core.WaiversFile, "- {objective: VER-TESTS-PASS, scope: '**', rationale: expired long before this test ran, approver: owner, expires: 2000-01-01}\n")
+		writeFile(t, root, ".assure/"+core.WaiversFile, "- {objective: VER-TESTS-PASS, scope: '**', rationale: expired long before this test ran, approver: owner, expires: 2000-01-01}\n")
 	})
 	writeFile(t, root, "p/p.go", "package p\n\nfunc One() int { return 2 - 1 }\n")
 	if code, out := stopWith(t, root, false); code != 0 || out != nil {

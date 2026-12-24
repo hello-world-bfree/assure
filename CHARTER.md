@@ -378,16 +378,19 @@ Claude Code treats a hook timeout, a missing binary (exit 127), and any exit cod
 as non-blocking, so the hooks are early warning and CI is the check that cannot be skipped
 (invariant 3). Only Stop blocks; no hook denies an edit.
 
-- The shim exits 0 when no `assurance.yaml` is found above `cwd` (repo not adopted). When `assure`
-  is missing or `assure hook protocol` prints a different hook-protocol number than the shim
-  expects, it prints install advice as a `systemMessage` and exits 0 for every event, because the
-  agent cannot fix the install. The shim checks a protocol number rather than a release version,
+- The shim exits 0 when no `assurance.yaml` is found above `cwd` and `~/.config/assure/repos/`
+  does not exist (repo not adopted, no user-level manifests). When `assure` is missing or
+  `assure hook protocol` prints a different hook-protocol number than the shim expects, it prints
+  install advice as a `systemMessage` and exits 0 for every event, because the agent cannot fix
+  the install. The shim checks a protocol number rather than a release version,
   because a build from a commit SHA or a checkout carries a pseudo-version yet speaks its tag's
   protocol; its install advice is the `go install …/...@v<version>` line built from `plugin.json`.
-  The hook protocol is 3: #48 removed the PreToolUse, PostToolUse, and SubagentStop events.
+  The hook protocol is 4: #48 removed the PreToolUse, PostToolUse, and SubagentStop events (3),
+  and user-level manifests made the shim start the binary in repos with no `assurance.yaml` (4).
 - `internal/hookio` recovers from every internal error in the Stop hook and emits a block decision.
 - Every hook declares an explicit `timeout`. File roles come from each adapter's `describe` globs,
-  cached in `.assure/state/adapters.json` and keyed by the adapter executable's SHA-256.
+  cached in `adapters.json` in the state directory (`.assure/state/` for an in-repo manifest)
+  and keyed by the adapter executable's SHA-256.
 - The manifest is resolved from `cwd`, not `CLAUDE_PROJECT_DIR`, which stays at the session root
   inside worktrees.
 

@@ -1,0 +1,14 @@
+--- a/src/recon.py	2026-12-22 08:32:04.818440899 -0500
++++ b/src/recon.py	2026-12-22 08:32:04.819623628 -0500
+@@ -100,8 +100,8 @@
+     def key(e: Exception_) -> tuple[str, float, str]:
+         return (e.date, e.amount, e.kind)
+ 
+-    before, after = Counter(finalized.exceptions), Counter(current.exceptions)
++    before, after = set(finalized.exceptions), set(current.exceptions)
+     return {
+-        "new": sorted((after - before).elements(), key=key),
+-        "cleared": sorted((before - after).elements(), key=key),
++        "new": sorted(after - before, key=key),
++        "cleared": sorted(before - after, key=key),
+     }

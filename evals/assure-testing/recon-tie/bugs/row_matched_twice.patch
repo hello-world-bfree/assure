@@ -1,0 +1,11 @@
+--- a/src/recon.py	2026-12-22 08:32:07.631285408 -0500
++++ b/src/recon.py	2026-12-22 08:32:07.632876250 -0500
+@@ -80,7 +80,7 @@
+     """Remove and return the first available row that ties to `s`, or None."""
+     for i, r in enumerate(available):
+         if _ties(signed(r), s.amount) and (not same_date or r.date == s.date):
+-            return available.pop(i)
++            return available.pop(i) if same_date else available[i]
+     return None
+ 
+ 

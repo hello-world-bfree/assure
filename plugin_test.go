@@ -77,7 +77,7 @@ func TestShimIsInertWithoutManifest(t *testing.T) {
 }
 
 func TestShimExecsAssureWithStdin(t *testing.T) {
-	path := fakeAssure(t, `if [ "$1 $2" = "hook protocol" ]; then echo 3; exit 0; fi
+	path := fakeAssure(t, `if [ "$1 $2" = "hook protocol" ]; then echo 4; exit 0; fi
 echo "args=$*"; cat; exit 2`)
 	for _, event := range []string{"session-start", "stop"} {
 		code, out, _ := shimEvent(t, event, adoptedDir(t), path, `{"hook_event_name":"X"}`)
@@ -335,7 +335,7 @@ func TestShimReportsProtocolMismatchWithoutBlocking(t *testing.T) {
 	path := fakeAssure(t, `[ "$1 $2" = "hook protocol" ] && echo 7`)
 	for _, event := range []string{"session-start", "stop"} {
 		code, out, _ := shimEvent(t, event, adoptedDir(t), path, "{}")
-		if msg := stopMessage(t, code, out); !strings.Contains(msg, "protocol 3") || !strings.Contains(msg, "speaks 7") {
+		if msg := stopMessage(t, code, out); !strings.Contains(msg, "protocol 4") || !strings.Contains(msg, "speaks 7") {
 			t.Fatalf("%s: message %q does not name both protocols", event, msg)
 		}
 	}
@@ -346,5 +346,61 @@ func TestShimStopMessageSurvivesHostileProtocolOutput(t *testing.T) {
 	code, out, _ := shim(t, adoptedDir(t), path, "{}")
 	if msg := stopMessage(t, code, out); !strings.Contains(msg, "speaks unknown") {
 		t.Fatalf("message %q", msg)
+	}
+}
+
+// shimWithHome runs the shim in an unadopted dir with HOME set, and a fake assure on PATH that
+// records each call in calls and answers the hook protocol.
+func shimWithHome(t *testing.T, home string) (code int, out, calls string) {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "calls")
+	path := fakeAssure(t, `echo "$*" >> '`+log+`'
+[ "$1 $2" = "hook protocol" ] && { echo 4; exit 0; }
+exit 0`)
+	abs, err := filepath.Abs("plugin/bin/assure-hook")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", abs, "session-start")
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + path, "PWD=" + dir, "HOME=" + home}
+	cmd.Stdin = strings.NewReader("{}")
+	b, err := cmd.Output()
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(log)
+	return code, string(b), string(data)
+}
+
+func TestShimSkipsAssureWithoutUserManifests(t *testing.T) {
+	code, out, calls := shimWithHome(t, t.TempDir())
+	if code != 0 || out != "" || calls != "" {
+		t.Fatalf("got %d %q, assure called with %q; with no manifest of either kind the binary is never started", code, out, calls)
+	}
+}
+
+func TestShimDefersToAssureWhenUserManifestsExist(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".config", "assure", "repos"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, _, calls := shimWithHome(t, home)
+	if code != 0 || !strings.Contains(calls, "hook session-start") {
+		t.Fatalf("got %d, assure called with %q; a user-level manifest may apply, so the binary's discovery decides", code, calls)
+	}
+}
+
+func TestShimRefusesTheProtocol3Binary(t *testing.T) {
+	path := fakeAssure(t, `[ "$1 $2" = "hook protocol" ] && echo 3`)
+	code, out, _ := shimEvent(t, "session-start", adoptedDir(t), path, "{}")
+	if msg := stopMessage(t, code, out); !strings.Contains(msg, "speaks 3") {
+		t.Fatalf("message %q; a protocol-3 binary prints no-manifest errors where this shim expects silence", msg)
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
-const WaiversFile = ".assure/waivers.yaml"
+const WaiversFile = "waivers.yaml"
 
 type Waiver struct {
 	Objective string `json:"objective"`
@@ -23,15 +23,16 @@ type Waiver struct {
 
 func (w Waiver) Active(date string) bool { return w.Expires >= date }
 
-func LoadWaivers(root string) ([]Waiver, error) {
-	data, err := os.ReadFile(filepath.Join(root, WaiversFile))
+func LoadWaivers(configDir string) ([]Waiver, error) {
+	file := filepath.Join(configDir, WaiversFile)
+	data, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return ParseWaivers(WaiversFile, data)
+	return ParseWaivers(file, data)
 }
 
 func ParseWaivers(file string, data []byte) ([]Waiver, error) {

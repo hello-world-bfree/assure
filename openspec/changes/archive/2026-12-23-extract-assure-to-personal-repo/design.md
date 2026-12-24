@@ -1,5 +1,7 @@
 # Design
 
+> **Superseded 2026-12-18:** the sync to `hallow-inc/claude-plugins` was dropped and the repo is personal-only (proposal.md § Why). The decisions below on sync, rewrites, the fork-owned file list, and cutover are kept as a record and are not built.
+
 ## Context
 
 See proposal.md for motivation and scope.

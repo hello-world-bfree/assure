@@ -1,0 +1,11 @@
+--- a/src/recon.py	2026-12-22 08:32:04.812670174 -0500
++++ b/src/recon.py	2026-12-22 08:32:04.814223086 -0500
+@@ -72,7 +72,7 @@
+         else:
+             matched.append((s, row))
+     for r in available:
+-        exceptions.append(Exception_(r.date, round(signed(r), 2), "MISSING ON STATEMENT"))
++        exceptions.append(Exception_(r.date, int(signed(r) * 100) / 100, "MISSING ON STATEMENT"))
+     return TieOut(matched, exceptions)
+ 
+ 

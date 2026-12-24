@@ -3,6 +3,7 @@ package assureplugin_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -90,5 +91,17 @@ func TestSkillFilesDeclareTheirInvocation(t *testing.T) {
 	}
 	if strings.Contains(bodies["bugfix"], "Assure-Kind") {
 		t.Error("bugfix tells the human to add the Assure-Kind trailer; assure no longer reads it, so the commit subject typed fix is what makes VER-FAIL-ON-BASE run")
+	}
+}
+
+func TestAssureTestingKeepsItsRulesInline(t *testing.T) {
+	body := string(read(t, "plugin/skills/assure-testing/SKILL.md"))
+	for _, h := range []string{"## Generators reach every case of the documented rule", "## Assertions come from the documentation"} {
+		if !strings.Contains(body, h) {
+			t.Errorf("assure-testing/SKILL.md has no %q section", h)
+		}
+	}
+	if m := regexp.MustCompile(`\]\([^)#:]+\.md[^)]*\)`).FindString(body); m != "" {
+		t.Errorf("assure-testing/SKILL.md links a sibling file %s; verifier preloads only SKILL.md and may not be allowed to read the plugin's directory", m)
 	}
 }

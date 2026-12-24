@@ -1,0 +1,23 @@
+[project]
+name = "assure-testing-fixture"
+version = "0"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=2.2",
+    "duckdb>=1.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.0,<10",
+    "pytest-randomly>=5.0.0,<6",
+    "pytest-cov>=7.0.0,<8",
+    "hypothesis>=6.130.0,<7",
+    "cosmic-ray>=8.7.0,<9",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

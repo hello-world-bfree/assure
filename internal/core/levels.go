@@ -41,7 +41,7 @@ func tieWarnings(comps []Component, pos map[string]decode.Pos) []schemas.Violati
 }
 
 func (m *Manifest) Rel(abs string) (string, bool) {
-	rel, err := filepath.Rel(m.Root, filepath.Clean(abs))
+	rel, err := filepath.Rel(m.RepoRoot, filepath.Clean(abs))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
 		return "", false
 	}

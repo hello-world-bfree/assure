@@ -11,6 +11,15 @@ arrangement `g` already has with `hallow-inc/go-utils` via `g/scripts/sync-fork.
 **Precondition, met 2026-11-30:** the Hallow copy declares `"license": "LicenseRef-Hallow-Internal"`.
 Hallow permits a personal copy that is kept in sync.
 
+**Descoped 2026-12-18:** this repo is personal-only. The one-way sync to
+`hallow-inc/claude-plugins` is dropped: no `scripts/sync-fork.sh`, no cutover, no `fork-sync`
+capability. The Hallow copy stays frozen at the release imported in task 3.1. Hallow's permission
+above was granted for a copy kept in sync; whether it still holds without the sync is open with
+Hallow.
+
+The rest of this proposal describes the original plan. Only the import (group 3) and CI (task 3.4)
+ship.
+
 ## What Changes
 
 - This repo (`github.com/hello-world-bfree/assure`, plugin name `assure`) holds the assure
@@ -35,9 +44,7 @@ Hallow permits a personal copy that is kept in sync.
 ## Capabilities
 
 ### New Capabilities
-- `fork-sync`: one-way synchronisation of this repo into the Hallow monorepo copy — which
-  files sync, which each side owns, which names are rewritten and where, the drift guard,
-  the post-sync check, and how the version field crosses over.
+None. `fork-sync` was planned and dropped with the sync.
 
 ### Modified Capabilities
 None. The repo has no existing specs.

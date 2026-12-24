@@ -28,7 +28,7 @@ func TestResolveToolsListsUntrackedPinsWithoutRefusing(t *testing.T) {
 	root := t.TempDir()
 	rapid.Check(t, func(rt *rapid.T) {
 		tools := writeToolsResponse(rt, resp)
-		m := &core.Manifest{Root: root, Languages: []string{"xx"}}
+		m := &core.Manifest{RepoRoot: root, Languages: []string{"xx"}}
 		langs, problems := ResolveTools(m)
 		if len(problems) > 0 {
 			rt.Fatalf("tools %+v: problems %q; an untracked pin is listed, never refused", tools, problems)

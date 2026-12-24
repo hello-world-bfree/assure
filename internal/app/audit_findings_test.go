@@ -76,7 +76,9 @@ func commitFixture(t fataler, root string) string {
 	return auditGit(t, root, "rev-parse", "HEAD")
 }
 
-func findingsPath(root string) string { return filepath.Join(root, AuditDir, "findings.json") }
+func findingsPath(root string) string {
+	return filepath.Join(root, ".assure", "state", AuditDir, "findings.json")
+}
 
 func readFindings(t fataler, root, where string) AuditFindings {
 	t.Helper()
@@ -344,7 +346,7 @@ func (d *findingsDraw) resolutions() string {
 
 func (d *findingsDraw) writeTree(t fataler, root string) {
 	putFile(t, root, "assurance.yaml", d.manifest())
-	putFile(t, root, core.ResolutionsFile, d.resolutions())
+	putFile(t, root, filepath.Join(".assure", core.ResolutionsFile), d.resolutions())
 	for _, f := range d.files {
 		putFile(t, root, f.path, strings.Join(f.lines, "\n")+"\n")
 	}
@@ -677,7 +679,7 @@ func (d *findingsDraw) insertLine(f *modelFile, at int) {
 
 func (f auditFixture) runFindingsAudit(t *rapid.T, d *findingsDraw, where string) AuditFindings {
 	putFile(t, f.root, "assurance.yaml", d.manifest())
-	m, err := core.LoadManifest(filepath.Join(f.root, "assurance.yaml"))
+	m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(f.root, "assurance.yaml")))
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -966,7 +968,7 @@ func TestAuditWithoutAHeadCommitFailsAndWritesNoFindings(t *testing.T) {
 	auditGit(t, root, "init", "-q")
 	putFile(t, root, "assurance.yaml", "version: 0\ncatalog: v0\nlanguages: [xx, yy]\ndefault_level: A\ncomponents: []\n")
 	putFile(t, root, "p/a.xx", "x\n")
-	m, err := core.LoadManifest(filepath.Join(root, "assurance.yaml"))
+	m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(root, "assurance.yaml")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1031,7 +1033,7 @@ func TestAuditMutantsAtFileBoundariesAndPastEOFAreStillFindings(t *testing.T) {
 	resp[auditMutation+".json"] = runResponse("mutation.report", map[string]string{"t": "1"})
 	resp[auditMutation+".ev"] = report
 	f.install(t, "xx", []string{auditTests, auditMutation}, resp)
-	m, err := core.LoadManifest(filepath.Join(f.root, "assurance.yaml"))
+	m, err := core.LoadManifest(core.InRepoLocation(filepath.Join(f.root, "assurance.yaml")))
 	if err != nil {
 		t.Fatal(err)
 	}

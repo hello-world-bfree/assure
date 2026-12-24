@@ -18,7 +18,7 @@ import (
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
-const ReportFile = ".assure/state/report.json"
+const ReportFile = "report.json"
 
 type ChangedFrom struct {
 	Ref string `json:"ref"`
@@ -122,15 +122,15 @@ type evalResult struct {
 }
 
 func Evaluate(m *core.Manifest, ref, date string) (EvalReport, error) {
-	ws, err := core.LoadWaivers(m.Root)
+	ws, err := core.LoadWaivers(m.ConfigDir)
 	if err != nil {
 		return EvalReport{}, err
 	}
-	head, err := revParse(m.Root, "HEAD")
+	head, err := revParse(m.RepoRoot, "HEAD")
 	if err != nil {
 		return EvalReport{}, err
 	}
-	base, err := revParse(m.Root, ref)
+	base, err := revParse(m.RepoRoot, ref)
 	if err != nil {
 		return EvalReport{}, err
 	}
@@ -147,7 +147,7 @@ func Evaluate(m *core.Manifest, ref, date string) (EvalReport, error) {
 	slices.SortFunc(rep.ExpiredWaivers, func(a, b core.Waiver) int {
 		return cmp.Or(cmp.Compare(a.Objective, b.Objective), cmp.Compare(a.Scope, b.Scope), cmp.Compare(a.Expires, b.Expires))
 	})
-	changed, err := ChangedFiles(m.Root, ref)
+	changed, err := ChangedFiles(m.RepoRoot, ref)
 	if err != nil {
 		rep.Problems = append(rep.Problems, err.Error())
 		return rep, nil
@@ -156,12 +156,12 @@ func Evaluate(m *core.Manifest, ref, date string) (EvalReport, error) {
 	if len(changed) == 0 {
 		return rep, nil
 	}
-	fix, err := FixCommit(m.Root, ref)
+	fix, err := FixCommit(m.RepoRoot, ref)
 	if err != nil {
 		rep.Problems = append(rep.Problems, err.Error())
 	}
 	jobs, rest := planEvaluate(m, changed, fix, &rep)
-	if err := annotate(m.Root, ref, jobs); err != nil {
+	if err := annotate(m.RepoRoot, ref, jobs); err != nil {
 		rep.Problems = append(rep.Problems, err.Error())
 	}
 	results := make([]evalResult, len(jobs))
@@ -179,7 +179,7 @@ func Evaluate(m *core.Manifest, ref, date string) (EvalReport, error) {
 	slices.SortFunc(rep.Objectives, func(a, b Entry) int {
 		return cmp.Or(cmp.Compare(a.Objective, b.Objective), cmp.Compare(a.Language, b.Language))
 	})
-	rep.RemovableResolutions = removableResolutions(m.Root, results, &rep)
+	rep.RemovableResolutions = removableResolutions(m.RepoRoot, m.ConfigDir, results, &rep)
 	return rep, nil
 }
 
@@ -236,7 +236,7 @@ func FixCommit(root, ref string) (bool, error) {
 }
 
 func planEvaluate(m *core.Manifest, changed []string, fix bool, rep *EvalReport) (jobs []job, unlisted []core.Objective) {
-	descs, errs := adapterproto.Descriptions(m.Root, m.Languages)
+	descs, errs := adapterproto.Descriptions(m.RepoRoot, m.StateDir, m.Languages)
 	for _, lang := range m.Languages {
 		if err := errs[lang]; err != nil {
 			rep.Problems = append(rep.Problems, err.Error())
@@ -262,7 +262,7 @@ func planEvaluate(m *core.Manifest, changed []string, fix bool, rep *EvalReport)
 	for _, o := range m.Catalog.Objectives {
 		byID[o.ID] = o
 	}
-	outRoot := filepath.Join(m.Root, EvidenceDir, "evaluate")
+	outRoot := filepath.Join(m.StateDir, EvidenceDir, "evaluate")
 	_ = os.RemoveAll(outRoot)
 	listed := map[string]bool{}
 	for _, lang := range m.Languages {
@@ -333,8 +333,8 @@ func classifyExisting(root, lang string, fs []core.ChangedFile) (map[string]core
 	return roles, nil
 }
 
-func removableResolutions(root string, results []evalResult, rep *EvalReport) []core.Resolution {
-	res, err := core.LoadResolutions(root)
+func removableResolutions(repoRoot, configDir string, results []evalResult, rep *EvalReport) []core.Resolution {
+	res, err := core.LoadResolutions(configDir)
 	if err != nil {
 		rep.Problems = append(rep.Problems, err.Error())
 		return nil
@@ -346,7 +346,7 @@ func removableResolutions(root string, results []evalResult, rep *EvalReport) []
 		}
 	}
 	for _, r := range res {
-		ok, err := exists(root, r.Path)
+		ok, err := exists(repoRoot, r.Path)
 		if err != nil {
 			rep.Problems = append(rep.Problems, err.Error())
 		}

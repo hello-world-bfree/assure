@@ -27,6 +27,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if m == nil {
 		return 1
 	}
+	printWarnings(stderr, m)
 	r := app.FastCheck(m, *ref, "cli")
 	if _, err := io.WriteString(stdout, r.Render()); err != nil {
 		_, _ = fmt.Fprintf(stderr, "assure: %v\n", err)

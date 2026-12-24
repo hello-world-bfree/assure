@@ -3,6 +3,14 @@
 How `assure-adapter-typescript` turns vitest tests into evidence. Read this with the `assure-testing`
 skill; this file covers only what is specific to TypeScript.
 
+- [Running tests](#running-tests)
+- [Seeding fast-check from `ASSURE_SEED`](#seeding-fast-check-from-assure_seed)
+- [Properties with fast-check](#properties-with-fast-check)
+- [Generators and assertions](#generators-and-assertions)
+- [Fuzz files (`VER-ROBUST-FUZZ`)](#fuzz-files-ver-robust-fuzz)
+- [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
+- [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
+
 ## Running tests
 
 `VER-TESTS-PASS` runs, per unit (the directory holding `package.json`), the tests that import a
@@ -62,6 +70,46 @@ test("decode inverts encode", () => {
 A failing property prints its seed and shrunk counterexample. Keep the counterexample as an
 `examples` entry (below), not as a pinned `seed`.
 
+## Generators and assertions
+
+The fast-check calls for the skill's generator and assertion rules. They are checked against the
+fast-check documentation, but the evals don't cover them; only the Python ones are tested
+against agent runs.
+
+`fc.string()` defaults to `unit: 'grapheme-ascii'`, which is printable ASCII only. When the rule
+names anything else, pass that set as the `unit`.
+
+```ts
+// Every member of a named set.
+const part = fc.string({ unit: fc.constantFrom(..."ABC123"), minLength: 1, maxLength: 4 });
+const sku = fc
+  .tuple(fc.constantFrom("-", "_", ".", "/"), fc.array(part, { minLength: 2, maxLength: 4 }))
+  .map(([sep, parts]) => parts.join(sep));
+
+// Values where the operation changes the result: whole seconds round and truncate alike.
+const duration = fc.oneof(
+  fc.constant(0),
+  fc.constant(0.5),
+  fc.integer({ min: 0, max: 1e7 }).map((ms) => ms / 1000),
+);
+
+// Inputs where two rules both match: the path matches a literal route and a pattern.
+const overlappingRoutes = fc.constantFrom("/users/me", "/users/new").chain((path) =>
+  fc
+    .shuffledSubarray([path, "/users/{id}", "/health"], { minLength: 3 })
+    .map((routes) => ({ routes, path })),
+);
+
+// Repeated keys: items drawn from a small base.
+const repeated = <T>(item: fc.Arbitrary<T>) =>
+  fc
+    .array(item, { minLength: 1, maxLength: 3 })
+    .chain((base) => fc.array(fc.constantFrom(...base), { maxLength: 60 }));
+```
+
+For a documented tolerance, assert `Math.abs(got - want) <= 0.001`. Vitest's `toBeCloseTo` takes
+a number of decimal digits rather than an absolute bound.
+
 ## Fuzz files (`VER-ROBUST-FUZZ`)
 
 A parser, decoder, or any function over untrusted input gets a fuzz file next to its source:
@@ -96,7 +144,7 @@ the level's threshold; `CompileError` and `RuntimeError` mutants do not count.
 
 A `// Stryker disable` comment does not remove a mutant from the score: the adapter reports the
 mutant Stryker marks `Ignored` as `Survived`. To accept an equivalent mutant, add a waiver to
-`.assure/waivers.yaml`.
+`waivers.yaml` beside the manifest (`.assure/waivers.yaml` for an `assurance.yaml` in the repository).
 
 `git add` a new file to have it mutated locally; untracked files are skipped.
 

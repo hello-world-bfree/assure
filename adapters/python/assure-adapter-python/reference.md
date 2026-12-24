@@ -3,6 +3,15 @@
 How `assure-adapter-python` turns pytest tests into evidence. Read this with the `assure-testing`
 skill; this file covers only what is specific to Python.
 
+- [Setup](#setup)
+- [Running tests](#running-tests)
+- [The seed](#the-seed)
+- [Properties with Hypothesis](#properties-with-hypothesis)
+- [Generators and assertions](#generators-and-assertions)
+- [Fuzz files (`VER-ROBUST-FUZZ`)](#fuzz-files-ver-robust-fuzz)
+- [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
+- [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
+
 ## Setup
 
 A unit is the directory holding the nearest `pyproject.toml`. The adapter needs a `uv.lock` at or
@@ -61,6 +70,62 @@ def test_decode_inverts_encode(data):
 ```
 
 A failing property prints its shrunk counterexample. Keep it as an `@example` (see Fuzz files).
+
+## Generators and assertions
+
+The Hypothesis and pytest calls for the skill's generator and assertion rules.
+
+**Every member of a named set.** Sample from the set the rule names. A filter such as
+`characters(exclude_categories=[...])` drops whole Unicode categories, so check it against the set.
+
+```python
+SEPARATORS = "-_./"  # the set the docstring names
+part = st.text(alphabet="ABC123", min_size=1, max_size=4)
+sku = st.builds(
+    lambda sep, parts: sep.join(parts),
+    st.sampled_from(SEPARATORS),
+    st.lists(part, min_size=2, max_size=4),
+)
+```
+
+**Values where the operation changes the result.** Whole seconds round and truncate alike;
+milliseconds divided by 1000 don't.
+
+```python
+seconds = st.integers(0, 10**7).map(lambda ms: ms / 1000)
+duration = st.one_of(st.just(0.0), st.just(0.5), seconds)
+```
+
+`one_of` shrinks toward its earlier arguments, so put the fixed edges first.
+
+**Inputs where two rules both match, and repeated keys.** Use `@st.composite` to build one value
+from another, so the overlap is there on every draw.
+
+```python
+@st.composite
+def overlapping_routes(draw):
+    path = draw(st.sampled_from(["/users/me", "/users/new"]))
+    routes = draw(st.permutations([path, "/users/{id}", "/health"]))
+    return routes, path
+
+
+@st.composite
+def repeated(draw, item):
+    base = draw(st.lists(item, min_size=1, max_size=3))
+    return draw(st.lists(st.sampled_from(base), max_size=60))
+```
+
+**A documented tolerance.** Pass it as `abs`; with `abs` alone, `approx` ignores its relative
+tolerance. For data frames, `assert_frame_equal` checks `|a - b| <= atol + rtol * |b|` with
+`rtol=1e-5` by default, so set `rtol=0` to get exactly the documented bound.
+
+```python
+import pytest
+from pandas.testing import assert_frame_equal
+
+assert got == pytest.approx(want, abs=0.001)
+assert_frame_equal(got_df, want_df, check_exact=False, rtol=0, atol=0.001)
+```
 
 ## Fuzz files (`VER-ROBUST-FUZZ`)
 

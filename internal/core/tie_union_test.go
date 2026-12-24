@@ -87,9 +87,9 @@ func TestEqualLevelTieIsIndependentOfComponentOrder(t *testing.T) {
 		p := tiePathGen.Draw(t, "path")
 		reversed := slices.Clone(comps)
 		slices.Reverse(reversed)
-		m := &Manifest{Root: "/repo", DefaultLevel: "C", Catalog: cat, Components: comps}
+		m := &Manifest{RepoRoot: "/repo", DefaultLevel: "C", Catalog: cat, Components: comps}
 		for _, other := range [][]Component{reversed, rapid.Permutation(comps).Draw(t, "perm")} {
-			checkSameResolution(t, p, m, &Manifest{Root: "/repo", DefaultLevel: "C", Catalog: cat, Components: other})
+			checkSameResolution(t, p, m, &Manifest{RepoRoot: "/repo", DefaultLevel: "C", Catalog: cat, Components: other})
 		}
 		checkTieWinners(t, comps, p, m.ChangedFile(p), RenderContext(m, []string{p}))
 	})

@@ -120,7 +120,7 @@ func TestDogfoodManifestIsLevelB(t *testing.T) {
 	if !slices.Contains(m["languages"].([]any), any("go")) {
 		t.Fatalf("languages = %v; without go, no adapter classifies this repo's own code", m["languages"])
 	}
-	if _, err := core.LoadManifest("assurance.yaml"); err != nil {
+	if _, err := core.LoadManifest(core.InRepoLocation("assurance.yaml")); err != nil {
 		t.Fatal(err)
 	}
 }

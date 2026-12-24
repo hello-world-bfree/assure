@@ -127,8 +127,8 @@ func TestManifestFoundFromSubdirectoryWithoutCatalogFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Root != root || len(m.Catalog.Objectives) == 0 {
-		t.Fatalf("root=%s objectives=%d", m.Root, len(m.Catalog.Objectives))
+	if m.RepoRoot != root || len(m.Catalog.Objectives) == 0 {
+		t.Fatalf("root=%s objectives=%d", m.RepoRoot, len(m.Catalog.Objectives))
 	}
 }
 

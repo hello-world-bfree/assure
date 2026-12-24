@@ -29,7 +29,7 @@ func waivedGoRepo(t *testing.T) repo {
 
 func readReport(t *testing.T, r repo) (app.EvalReport, []byte) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(r.root, app.ReportFile))
+	data, err := os.ReadFile(filepath.Join(r.root, ".assure", "state", app.ReportFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func entry(rep app.EvalReport, objective, lang string) (app.Entry, bool) {
 
 func noReport(t *testing.T, r repo) {
 	t.Helper()
-	if _, err := os.Stat(filepath.Join(r.root, app.ReportFile)); err == nil {
+	if _, err := os.Stat(filepath.Join(r.root, ".assure", "state", app.ReportFile)); err == nil {
 		t.Fatal("report written on a usage or load error")
 	}
 }
@@ -77,7 +77,7 @@ func TestEvaluateBothRefFlagsExitTwo(t *testing.T) {
 	if code, _, stderr := assure("evaluate", "--changed-from", "main", "--date", "2026-10-01"); code == 2 {
 		t.Fatalf("--changed-from main alone must evaluate, so the refusal below is about the pair: %s", stderr)
 	}
-	if err := os.Remove(filepath.Join(f.root, app.ReportFile)); err != nil {
+	if err := os.Remove(filepath.Join(f.root, ".assure", "state", app.ReportFile)); err != nil {
 		t.Fatal(err)
 	}
 	code, _, stderr := assure("evaluate", "--changed-from", "main", "--merge-base-with", "main", "--date", "2026-10-01")
@@ -174,7 +174,7 @@ func TestEvaluateUntrackedManifestEvaluates(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("got %d\n%s\n%s; a solo contributor keeps the manifest out of git, and every objective here passes or is waived", code, stdout, stderr)
 	}
-	if _, err := os.Stat(filepath.Join(f.root, app.ReportFile)); err != nil {
+	if _, err := os.Stat(filepath.Join(f.root, ".assure", "state", app.ReportFile)); err != nil {
 		t.Fatalf("no report: %v", err)
 	}
 }
@@ -356,7 +356,7 @@ func TestEvaluateIgnoresAuditFindings(t *testing.T) {
 	if vs, err := schemas.Validate(schemas.AuditFindings, findings); err != nil || len(vs) > 0 {
 		t.Fatalf("fixture findings.json is not what audit writes: %v %v\n%s", err, vs, findings)
 	}
-	path := app.AuditFindingsPath(r.root)
+	path := app.AuditFindingsPath(filepath.Join(r.root, ".assure", "state"))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}

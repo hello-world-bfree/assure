@@ -8,7 +8,7 @@ import (
 )
 
 func manifestWith(dflt Level, comps ...Component) *Manifest {
-	return &Manifest{Root: "/repo", DefaultLevel: dflt, Components: comps}
+	return &Manifest{RepoRoot: "/repo", DefaultLevel: dflt, Components: comps}
 }
 
 var componentGen = rapid.Custom(func(t *rapid.T) Component {

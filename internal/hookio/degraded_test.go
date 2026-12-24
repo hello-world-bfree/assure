@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/hello-world-bfree/assure/internal/core"
 )
 
 const retryToolMissing = "t 1.0 is pinned but is not on PATH"
@@ -50,7 +48,7 @@ func unrecordableStop(t *testing.T, mode string) (int, map[string]any) {
 	writeFile(t, root, "p/x.xx", "two\n")
 
 	in := payload(t, "stop-first", root, nil)
-	state := filepath.Join(root, core.StateDir, "stop-"+session+".json")
+	state := filepath.Join(root, ".assure", "state", "stop-"+session+".json")
 	writeFile(t, state, "occupied", "the retry count cannot be renamed over a non-empty directory\n")
 	code, out, _ := hook("stop", in)
 	return code, out

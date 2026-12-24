@@ -1,0 +1,11 @@
+--- a/src/departments.py	2026-12-22 08:32:04.830743806 -0500
++++ b/src/departments.py	2026-12-22 08:32:04.831778284 -0500
+@@ -89,7 +89,7 @@
+                ELSE p.value
+            END AS department
+     FROM parsed p
+-    LEFT JOIN first_code f ON f.code = p.code
++    LEFT JOIN codes f ON f.code = p.code
+ )
+ SELECT department, round(sum(amount), 2) FROM mapped GROUP BY department
+ """

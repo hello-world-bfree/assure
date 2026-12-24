@@ -123,7 +123,7 @@ func TestCorruptStopStateReadsAsZero(t *testing.T) {
 		t.Fatalf("round trip got %+v", got)
 	}
 	for _, body := range []string{"{", `{"version":1,"blocks":-4}`, `{"version":1}`, `{"version":0,"blocks":2}`} {
-		if err := os.WriteFile(filepath.Join(root, StateDir, "stop-s.json"), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "stop-s.json"), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if got := ReadStopState(root, "s"); got.Blocks != 0 || got.Fingerprints != nil {
@@ -187,16 +187,16 @@ func TestPruneStateRemovesOnlyOldStopFiles(t *testing.T) {
 		"stop-old.json.keep": {old: true, kept: true},
 	}
 	for f, c := range files {
-		writeFile(t, root, filepath.Join(StateDir, f), "{}")
+		writeFile(t, root, f, "{}")
 		if c.old {
-			if err := os.Chtimes(filepath.Join(root, StateDir, f), old, old); err != nil {
+			if err := os.Chtimes(filepath.Join(root, f), old, old); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	PruneState(root, 14*24*time.Hour, time.Now())
 	for f, c := range files {
-		if _, err := os.Stat(filepath.Join(root, StateDir, f)); (err == nil) != c.kept {
+		if _, err := os.Stat(filepath.Join(root, f)); (err == nil) != c.kept {
 			t.Errorf("%s exists=%v, want %v; only expired stop retry state is pruned, never the describe cache or the report", f, err == nil, c.kept)
 		}
 	}
@@ -208,14 +208,14 @@ func TestPruneStateKeepsAFileForTheWholeMaxAge(t *testing.T) {
 	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
 	ages := map[string]time.Duration{"stop-edge.json": maxAge, "stop-over.json": maxAge + time.Second}
 	for f, age := range ages {
-		writeFile(t, root, filepath.Join(StateDir, f), "{}")
-		if err := os.Chtimes(filepath.Join(root, StateDir, f), now.Add(-age), now.Add(-age)); err != nil {
+		writeFile(t, root, f, "{}")
+		if err := os.Chtimes(filepath.Join(root, f), now.Add(-age), now.Add(-age)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	PruneState(root, maxAge, now)
 	for f, age := range ages {
-		_, err := os.Stat(filepath.Join(root, StateDir, f))
+		_, err := os.Stat(filepath.Join(root, f))
 		if want := age <= maxAge; (err == nil) != want {
 			t.Errorf("%s aged %v with max age %v: exists=%v, want %v; state younger than or exactly max age belongs to a session that may still resume", f, age, maxAge, err == nil, want)
 		}

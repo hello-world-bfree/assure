@@ -72,12 +72,12 @@ func TestVersionPrintsBuildVersionAndHookProtocol(t *testing.T) {
 
 func TestVersionOfReleasedBinary(t *testing.T) {
 	stubBuildInfo(t, "v0.2.0", true)
-	checkVersionLine(t, "v0.2.0 (hook protocol 3)\n")
+	checkVersionLine(t, "v0.2.0 (hook protocol 4)\n")
 }
 
 func TestVersionOfDevelBuild(t *testing.T) {
 	stubBuildInfo(t, "(devel)", true)
-	checkVersionLine(t, "(devel) (hook protocol 3)\n")
+	checkVersionLine(t, "(devel) (hook protocol 4)\n")
 }
 
 func TestVersionWithoutBuildInfoIsDevel(t *testing.T) {

@@ -143,7 +143,7 @@ func TestEvaluateWithoutFixSubjectSkipsFailOnBase(t *testing.T) {
 	if e, ok := entry(rep, "VER-FAIL-ON-BASE", "go"); ok {
 		t.Fatalf("VER-FAIL-ON-BASE in report for a feat commit carrying the old trailer: %+v; only a subject typed fix triggers it", e)
 	}
-	if _, err := os.Stat(filepath.Join(r.root, app.EvidenceDir, "evaluate", "go", "VER-FAIL-ON-BASE")); err == nil {
+	if _, err := os.Stat(filepath.Join(r.root, ".assure", "state", app.EvidenceDir, "evaluate", "go", "VER-FAIL-ON-BASE")); err == nil {
 		t.Fatal("the fail-on-base adapter ran for a change that is not a fix")
 	}
 }

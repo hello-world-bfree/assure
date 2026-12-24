@@ -70,6 +70,10 @@ components: []
 # (optional, default false) true: a commit typed fix that changes no test fails
 # VER-FAIL-ON-BASE. false: it passes with a note asking for a reproducing test.
 # require_fix_test: false
+
+# (optional, user-level manifests only) other origin remotes this manifest also
+# covers, such as a fork. A manifest in the repository ignores it.
+# match: [https://github.com/me/repo]
 `)
 	return b.String()
 }

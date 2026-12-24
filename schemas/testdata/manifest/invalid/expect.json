@@ -1,4 +1,6 @@
 {
+  "match-not-array.yaml": [{"location": "/match", "keyword": "type"}],
+  "match-not-string.yaml": [{"location": "/match/0", "keyword": "type"}],
   "misspelled-key.yaml": [{"location": "/components/0", "keyword": "additionalProperties"}, {"location": "/components/0", "keyword": "required"}],
   "unsupported-version.yaml": [{"location": "/version", "keyword": "const"}],
   "missing-default-level.yaml": [{"location": "", "keyword": "required"}],

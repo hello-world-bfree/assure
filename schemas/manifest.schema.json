@@ -19,7 +19,11 @@
       "type": "array",
       "items": { "$ref": "#/$defs/component" }
     },
-    "require_fix_test": { "type": "boolean" }
+    "require_fix_test": { "type": "boolean" },
+    "match": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
   },
   "$defs": {
     "component": {

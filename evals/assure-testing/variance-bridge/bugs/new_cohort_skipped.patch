@@ -1,0 +1,11 @@
+--- a/src/bridge.py	2026-12-20 23:30:41.969917285 -0500
++++ b/src/bridge.py	2026-12-20 23:30:41.971696178 -0500
+@@ -37,6 +37,8 @@
+     for c in cohorts:
+         s = sums[c.platform]
+         s[3] += c.actual_paying * c.actual_price - c.forecast_paying * c.forecast_price
++        if c.forecast_paying == 0:
++            continue  # nothing was planned, so nothing to vary from
+         dq = c.actual_paying - c.forecast_paying
+         dp = c.actual_price - c.forecast_price
+         s[0] += dq * c.forecast_price

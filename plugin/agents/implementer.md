@@ -14,7 +14,7 @@ C and D. Leave `test` and `fuzz_corpus` files to `assure:verifier`: tests writte
 someone other than the code's author are more likely to test the specification than the
 implementation.
 
-Leave `assurance.yaml` and `.assure/` alone unless the task asks for a change there.
+Leave `assurance.yaml`, `.assure/` and `~/.config/assure/` alone unless the task asks for a change there.
 
 When you finish, report:
 - what changed, by file;

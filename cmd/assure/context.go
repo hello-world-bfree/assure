@@ -21,7 +21,7 @@ func relPaths(m *core.Manifest, args []string) ([]string, error) {
 		}
 		rel, ok := m.Rel(abs)
 		if !ok {
-			return nil, fmt.Errorf("%s is outside the manifest root %s", p, m.Root)
+			return nil, fmt.Errorf("%s is outside the manifest root %s", p, m.RepoRoot)
 		}
 		out = append(out, rel)
 	}
@@ -40,6 +40,14 @@ func cwdManifest(stderr io.Writer) *core.Manifest {
 	return nil
 }
 
+// printWarnings reports what the manifest loaded with but did not fail on, such as a user-level
+// manifest ignored because the repository has its own.
+func printWarnings(stderr io.Writer, m *core.Manifest) {
+	for _, w := range m.Warnings {
+		_, _ = fmt.Fprintf(stderr, "assure: warning: %s: %s\n", core.ManifestName, w)
+	}
+}
+
 func runContext(args []string, stdout, stderr io.Writer) int {
 	m := cwdManifest(stderr)
 	if m == nil {
@@ -53,9 +61,7 @@ func runContext(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	for _, w := range m.Warnings {
-		_, _ = fmt.Fprintf(stderr, "assure: warning: %s: %s\n", core.ManifestName, w)
-	}
+	printWarnings(stderr, m)
 	_, failures, cacheErr := app.LoadRoles(m)
 	for _, err := range failures {
 		_, _ = fmt.Fprintf(stderr, "assure: warning: %v\n", err)

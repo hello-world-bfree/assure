@@ -12,7 +12,7 @@ import (
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
-const CacheFile = ".assure/state/adapters.json"
+const CacheFile = "adapters.json"
 
 type entry struct {
 	Path     string          `json:"path"`
@@ -25,9 +25,9 @@ type cache struct {
 	Adapters map[string]entry `json:"adapters"`
 }
 
-func readCache(root string) cache {
+func readCache(stateDir string) cache {
 	c := cache{Adapters: map[string]entry{}}
-	data, err := os.ReadFile(filepath.Join(root, CacheFile))
+	data, err := os.ReadFile(filepath.Join(stateDir, CacheFile))
 	if err != nil {
 		return c
 	}
@@ -41,8 +41,8 @@ func readCache(root string) cache {
 	return parsed
 }
 
-func writeCache(root string, c cache) error {
-	dir := filepath.Join(root, filepath.Dir(CacheFile))
+func writeCache(stateDir string, c cache) error {
+	dir := stateDir
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func writeCache(root string, c cache) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(root, CacheFile))
+	return os.Rename(tmp.Name(), filepath.Join(stateDir, CacheFile))
 }
 
 func fileSHA256(path string) (string, error) {
@@ -78,8 +78,8 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func Descriptions(root string, langs []string) (map[string]Describe, map[string]error) {
-	c := readCache(root)
+func Descriptions(root, stateDir string, langs []string) (map[string]Describe, map[string]error) {
+	c := readCache(stateDir)
 	out := map[string]Describe{}
 	errs := map[string]error{}
 	dirty := false
@@ -114,7 +114,7 @@ func Descriptions(root string, langs []string) (map[string]Describe, map[string]
 	}
 	if dirty {
 		c.Version = 0
-		if err := writeCache(root, c); err != nil {
+		if err := writeCache(stateDir, c); err != nil {
 			errs[""] = fmt.Errorf("writing %s: %w", CacheFile, err)
 		}
 	}

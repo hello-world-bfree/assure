@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	AuditDir         = ".assure/state/audit"
+	AuditDir         = "audit"
 	auditTests       = "VER-TESTS-PASS"
 	auditMutation    = "VER-MUTATION-CHANGED"
 	auditRan         = "ran"
@@ -37,7 +37,7 @@ type AuditOutcome struct {
 }
 
 func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, error) {
-	commit, err := revParse(m.Root, "HEAD")
+	commit, err := revParse(m.RepoRoot, "HEAD")
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, 
 	for _, f := range scope {
 		byLang[f.Lang] = append(byLang[f.Lang], f)
 	}
-	outRoot := filepath.Join(m.Root, AuditDir)
+	outRoot := filepath.Join(m.StateDir, AuditDir)
 	if err := os.RemoveAll(outRoot); err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, 
 		}
 		scopeFiles[lang] = file
 	}
-	descs, errs := adapterproto.Descriptions(m.Root, langs)
+	descs, errs := adapterproto.Descriptions(m.RepoRoot, m.StateDir, langs)
 	byID := map[string]core.Objective{}
 	for _, o := range m.Catalog.Objectives {
 		byID[o.ID] = o
@@ -69,7 +69,7 @@ func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, 
 	results := make([]*langAudit, len(langs))
 	var wg sync.WaitGroup
 	for i, lang := range langs {
-		la := newLangAudit(m.Root, lang)
+		la := newLangAudit(m.RepoRoot, lang)
 		results[i] = la
 		if err := errs[lang]; err != nil {
 			la.reasons = []string{err.Error()}
@@ -100,7 +100,13 @@ func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, 
 		return cmp.Or(cmp.Compare(a.Lang, b.Lang), cmp.Compare(a.Objective, b.Objective))
 	})
 	findings.Findings = finalizeFindings(drafts)
-	status, err := git(m.Root, "status", "--porcelain", "--", ".", ":(exclude).assure/state")
+	// Run state under the work tree (an in-repo manifest's .assure/state) is not a change to
+	// the code; under the git dir (a user-level manifest) git status never lists it.
+	pathspec := []string{"status", "--porcelain", "--", "."}
+	if rel, ok := m.Rel(m.StateDir); ok {
+		pathspec = append(pathspec, ":(exclude)"+rel)
+	}
+	status, err := git(m.RepoRoot, pathspec...)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +115,7 @@ func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, 
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(AuditFindingsPath(m.Root), data, 0o644); err != nil {
+	if err := os.WriteFile(AuditFindingsPath(m.StateDir), data, 0o644); err != nil {
 		return nil, err
 	}
 	return out, nil

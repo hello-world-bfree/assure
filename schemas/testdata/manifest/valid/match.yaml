@@ -1,0 +1,8 @@
+version: 0
+catalog: v0
+languages: [go]
+default_level: C
+components: []
+match:
+  - git@github.com:me/repo.git
+  - https://github.com/other/repo
