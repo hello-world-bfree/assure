@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hello-world-bfree/assure/internal/core"
 	"pgregory.net/rapid"
+
+	"github.com/hello-world-bfree/assure/internal/core"
 )
 
 func TestHookInputLimitIsSixteenMiBInclusive(t *testing.T) {

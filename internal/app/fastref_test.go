@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"github.com/hello-world-bfree/assure/internal/app"
 	"github.com/hello-world-bfree/assure/internal/core"
-	"pgregory.net/rapid"
 )
 
 func fastRefGit(t testing.TB, root string, args ...string) string {

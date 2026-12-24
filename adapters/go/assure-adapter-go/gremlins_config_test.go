@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,9 +34,7 @@ func TestMutationReportsSurvivingLogicalConnectorMutant(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			files := map[string]string{"a/a.go": andBase, "a/a_test.go": andTest}
-			for p, b := range c.files {
-				files[p] = b
-			}
+			maps.Copy(files, c.files)
 			dir := committedModule(t, files)
 			writeFiles(t, dir, map[string]string{"a/a.go": strings.Replace(andBase, "return a\n", "return a && b\n", 1)})
 			c.setup(t)
@@ -73,9 +72,7 @@ func TestMutationIgnoresOutsideGremlinsSettings(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			files := map[string]string{"a/a.go": boundarySrc, "a/a_test.go": boundaryTest}
-			for p, b := range c.files {
-				files[p] = b
-			}
+			maps.Copy(files, c.files)
 			dir := committedModule(t, files)
 			writeFiles(t, dir, map[string]string{"a/a.go": strings.Replace(boundarySrc, "return n > 0", "return n > 0 && n < 1000", 1)})
 			c.setup(t)

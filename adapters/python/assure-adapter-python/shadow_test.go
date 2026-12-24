@@ -14,8 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hello-world-bfree/assure/internal/adapterkit"
 	"pgregory.net/rapid"
+
+	"github.com/hello-world-bfree/assure/internal/adapterkit"
 )
 
 func gitQuiet(t fataler, dir string, args ...string) string {

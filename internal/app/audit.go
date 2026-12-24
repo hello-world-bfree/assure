@@ -100,13 +100,7 @@ func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, 
 		return cmp.Or(cmp.Compare(a.Lang, b.Lang), cmp.Compare(a.Objective, b.Objective))
 	})
 	findings.Findings = finalizeFindings(drafts)
-	// Run state under the work tree (an in-repo manifest's .assure/state) is not a change to
-	// the code; under the git dir (a user-level manifest) git status never lists it.
-	pathspec := []string{"status", "--porcelain", "--", "."}
-	if rel, ok := m.Rel(m.StateDir); ok {
-		pathspec = append(pathspec, ":(exclude)"+rel)
-	}
-	status, err := git(m.RepoRoot, pathspec...)
+	status, err := git(m.RepoRoot, codeStatusArgs(m)...)
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +113,17 @@ func Audit(m *core.Manifest, args []string, scope []ScopeFile) ([]AuditOutcome, 
 		return nil, err
 	}
 	return out, nil
+}
+
+// codeStatusArgs lists changes to the code. Run state under the work tree (an in-repo
+// manifest's .assure/state) is not a change to the code; under the git dir (a user-level
+// manifest) git status never lists it.
+func codeStatusArgs(m *core.Manifest) []string {
+	args := []string{"status", "--porcelain", "--", "."}
+	if rel, ok := m.Rel(m.StateDir); ok {
+		args = append(args, ":(exclude)"+rel)
+	}
+	return args
 }
 
 func notAuditedReason(lang string, reasons []string) string {

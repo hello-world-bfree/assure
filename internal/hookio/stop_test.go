@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"github.com/hello-world-bfree/assure/internal/app"
 	"github.com/hello-world-bfree/assure/internal/core"
-	"pgregory.net/rapid"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) {

@@ -141,7 +141,8 @@ func UserManifestPath(dir string) (string, error) {
 }
 
 // matchingManifest returns the one user-level manifest listing key under match:. A manifest
-// that fails to decode is skipped: it is some other repository's, and loading it reports it.
+// that cannot be read or decoded is skipped: it is some other repository's, and loading it
+// reports it.
 func matchingManifest(repos, key string) (string, error) {
 	var found []string
 	err := filepath.WalkDir(repos, func(p string, d fs.DirEntry, err error) error {
@@ -154,11 +155,7 @@ func matchingManifest(repos, key string) (string, error) {
 		if d.IsDir() || d.Name() != ManifestName {
 			return nil
 		}
-		data, err := os.ReadFile(p)
-		if err != nil {
-			return nil
-		}
-		if slices.Contains(matchKeys(data), key) {
+		if data, err := os.ReadFile(p); err == nil && slices.Contains(matchKeys(data), key) {
 			found = append(found, p)
 		}
 		return nil

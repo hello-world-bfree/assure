@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hello-world-bfree/assure/internal/adapterproto"
 	"pgregory.net/rapid"
+
+	"github.com/hello-world-bfree/assure/internal/adapterproto"
 )
 
 const (

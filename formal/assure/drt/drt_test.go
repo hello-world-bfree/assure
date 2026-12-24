@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hello-world-bfree/assure/internal/core"
 	"pgregory.net/rapid"
+
+	"github.com/hello-world-bfree/assure/internal/core"
 )
 
 const buildCommand = "cd formal/assure && mise exec -- lake build"

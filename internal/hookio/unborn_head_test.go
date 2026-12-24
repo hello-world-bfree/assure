@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"github.com/hello-world-bfree/assure/internal/app"
 	"github.com/hello-world-bfree/assure/internal/core"
-	"pgregory.net/rapid"
 )
 
 const unbornManifest = "version: 0\ncatalog: v0\nlanguages: [xx]\ndefault_level: B\ncomponents: []\n"

@@ -3,8 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/hello-world-bfree/assure/internal/adapterproto"
 	"pgregory.net/rapid"
+
+	"github.com/hello-world-bfree/assure/internal/adapterproto"
 )
 
 var installPool = []string{"npm ci", "npm ci ", "go install example/a@v1", "go install example/b@v2", "uv sync"}

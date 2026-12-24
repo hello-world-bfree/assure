@@ -65,7 +65,7 @@ func FuzzNormalizeRemote(f *testing.F) {
 		if strings.Contains(got, "://") || strings.HasSuffix(got, ".git") || strings.HasSuffix(got, "/") {
 			t.Fatalf("NormalizeRemote(%q) = %q keeps a scheme, .git or trailing slash", remote, got)
 		}
-		for _, seg := range strings.Split(path, "/") {
+		for seg := range strings.SplitSeq(path, "/") {
 			if seg == "" || seg == "." || seg == ".." {
 				t.Fatalf("NormalizeRemote(%q) = %q: segment %q would escape or alias the repos directory", remote, got, seg)
 			}
