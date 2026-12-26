@@ -24,6 +24,7 @@ var conformKinds = []conformKind{
 	}},
 	{schemas.AdapterRun, "run", func() any { return &Run{} }},
 	{schemas.AdapterTools, "tools", func() any { return &Tools{} }},
+	{schemas.AdapterCampaign, "campaign", func() any { return &Campaign{} }},
 }
 
 func FuzzConform(f *testing.F) {

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://assure.invalid/schemas/v0/adapter-campaign.schema.json",
+  "title": "Adapter campaign response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "targets", "crashers", "tool_versions", "pinned_by"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolV0" },
+    "targets": {
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/campaignTarget" }
+    },
+    "crashers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "path", "counterexample", "reproduce", "reproduced"],
+        "properties": {
+          "target": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "path": { "$ref": "common.schema.json#/$defs/repoPath" },
+          "counterexample": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "reproduce": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "reproduced": { "type": "boolean" },
+          "seed": { "$ref": "common.schema.json#/$defs/seed" },
+          "file": { "$ref": "common.schema.json#/$defs/repoPath" },
+          "note": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
+        }
+      }
+    },
+    "tool_versions": {
+      "type": "object",
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
+    },
+    "pinned_by": {
+      "type": "object",
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
+    },
+    "untracked": { "$ref": "common.schema.json#/$defs/toolNames" },
+    "environment": { "$ref": "common.schema.json#/$defs/environment" }
+  },
+  "if": { "required": ["environment"] },
+  "then": {
+    "properties": { "targets": { "maxItems": 0 }, "crashers": { "maxItems": 0 } }
+  },
+  "else": {
+    "properties": { "tool_versions": { "minProperties": 1 } }
+  }
+}

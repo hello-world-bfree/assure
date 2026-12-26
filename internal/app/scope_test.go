@@ -17,7 +17,7 @@ import (
 
 const scopeAdapterScript = `#!/bin/sh
 case "$1" in
-describe) printf '%s' '{"protocol":2,"languages":["LANG"],"claims":["**/*.LANG"],"patterns":{"test":["**/*_test.LANG"]},"objectives":{}}' ;;
+describe) printf '%s' '{"protocol":3,"languages":["LANG"],"claims":["**/*.LANG"],"patterns":{"test":["**/*_test.LANG"]},"objectives":{}}' ;;
 classify)
   shift
   printf '%s' '{"protocol":0,"files":['

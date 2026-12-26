@@ -1,6 +1,7 @@
 package assureplugin_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,6 +48,15 @@ func checkSkillFront(t *testing.T, p, dir string, m map[string]any) {
 	}
 }
 
+func requireStrings(t *testing.T, skill, body string, required map[string]string) {
+	t.Helper()
+	for s, why := range required {
+		if !strings.Contains(body, s) {
+			t.Errorf("%s does not contain %q, %s", skill, s, why)
+		}
+	}
+}
+
 func TestSkillFilesDeclareTheirInvocation(t *testing.T) {
 	if _, err := os.Stat("plugin/commands"); err == nil {
 		t.Error("plugin/commands exists; workflows ship as skills only")
@@ -79,16 +89,16 @@ func TestSkillFilesDeclareTheirInvocation(t *testing.T) {
 			t.Errorf("bugfix does not contain %q", s)
 		}
 	}
-	for s, why := range map[string]string{
+	requireStrings(t, "bugfix", bodies["bugfix"], map[string]string{
+		"- a finding id":   "the input `/assure:bugfix <finding id>` passes; the audit skill hands every crasher over that way",
+		"assure reference": "the source of each language's form for committing a counterexample as a regression test",
+	})
+	requireStrings(t, "audit", bodies["audit"], map[string]string{
 		"assure audit":                "the command that measures test strength and writes findings.json",
 		"assure:verifier":             "the agent that hardens tests and changes tests only; any other agent may edit code to make a finding vanish",
 		"assure.local.md":             "the untracked repository destination config; without it documented findings skip the repository's chosen destination",
 		"`test:` or `test(<scope>):`": "the commit typing for hardening tests; any fix subject in the range makes evaluate demand every changed test fail on base, and a hardening test passes there",
-	} {
-		if !strings.Contains(bodies["audit"], s) {
-			t.Errorf("audit does not contain %q, %s", s, why)
-		}
-	}
+	})
 	if strings.Contains(bodies["bugfix"], "Assure-Kind") {
 		t.Error("bugfix tells the human to add the Assure-Kind trailer; assure no longer reads it, so the commit subject typed fix is what makes VER-FAIL-ON-BASE run")
 	}
@@ -103,5 +113,38 @@ func TestAssureTestingKeepsItsRulesInline(t *testing.T) {
 	}
 	if m := regexp.MustCompile(`\]\([^)#:]+\.md[^)]*\)`).FindString(body); m != "" {
 		t.Errorf("assure-testing/SKILL.md links a sibling file %s; verifier preloads only SKILL.md and may not be allowed to read the plugin's directory", m)
+	}
+}
+
+func TestAuditSkillDocumentsEveryFindingKind(t *testing.T) {
+	var schema struct {
+		Properties struct {
+			Findings struct {
+				Items struct {
+					Properties struct {
+						Kind struct {
+							Enum []string `json:"enum"`
+						} `json:"kind"`
+					} `json:"properties"`
+				} `json:"items"`
+			} `json:"findings"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(read(t, auditFindingsSchemaPath), &schema); err != nil {
+		t.Fatalf("%s: %v", auditFindingsSchemaPath, err)
+	}
+	kinds := schema.Properties.Findings.Items.Properties.Kind.Enum
+	if len(kinds) == 0 {
+		t.Fatalf("%s: no enum at properties.findings.items.properties.kind; this test would check nothing", auditFindingsSchemaPath)
+	}
+	const skill = "plugin/skills/audit/SKILL.md"
+	_, body, ok := skillFile(t, skill)
+	if !ok {
+		return
+	}
+	for _, kind := range kinds {
+		if entry := "- `" + kind + "`:"; !strings.Contains("\n"+body, "\n"+entry) {
+			t.Errorf("%s has no list entry starting %q; the agent walking findings is not told what that kind means", skill, entry)
+		}
 	}
 }

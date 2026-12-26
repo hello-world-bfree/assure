@@ -73,7 +73,7 @@ func unbornAdapter(t *testing.T, log string) {
 	bin := t.TempDir()
 	script := `#!/bin/sh
 case "$1" in
-describe) printf '%s' '{"protocol":2,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"fake","fast":true}}}' ;;
+describe) printf '%s' '{"protocol":3,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"fake","fast":true}}}' ;;
 run)
   echo "$4" >> '` + log + `'
   mkdir -p "$6"

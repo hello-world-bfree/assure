@@ -23,6 +23,9 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv(asAdapter) != "" {
+		main()
+	}
 	code := m.Run()
 	for _, d := range []string{venvDir, uvProject} {
 		if d != "" {

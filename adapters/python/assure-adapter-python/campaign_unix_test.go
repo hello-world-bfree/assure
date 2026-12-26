@@ -1,0 +1,112 @@
+//go:build unix
+
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// signalGroup signals the adapter and the pytest process it started, as assure does.
+func signalGroup(t *testing.T, pid int, sig syscall.Signal) {
+	t.Helper()
+	if err := syscall.Kill(-pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+		t.Errorf("signal process group %d: %v", pid, err)
+	}
+}
+
+func groupEnds(pid int) bool {
+	for range 100 {
+		if errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
+}
+
+// In process HANG_IN the property says it has started, and then takes longer than any campaign.
+const hangingPy = pyImports + `@given(numbers)
+def test_hangs(n):
+    rare(n)
+    if process("hangs") == int(os.environ["HANG_IN"]):
+        record("started", os.getpid())
+        time.sleep(3600)
+`
+
+func TestCampaignInterrupted(t *testing.T) {
+	t.Parallel()
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
+		for during, process := range map[string]string{"discovery": "1", "a round": "2"} {
+			t.Run(sig.String()+" during "+during, func(t *testing.T) {
+				t.Parallel()
+				checkInterrupted(t, sig, process)
+			})
+		}
+	}
+}
+
+func checkInterrupted(t *testing.T, sig syscall.Signal, process string) {
+	t.Helper()
+	f := newCampaignFixture(t, []string{""}, "", pyUnit("", map[string]string{"tests/test_hangs.py": hangingPy}))
+	defer holdCampaignSlot()()
+	tree, venv := treeState(t, f.root), venvState(t, f.venv)
+	rec := t.TempDir()
+	cmd, tmp := campaignCall{campaignFixture: f, scope: scopedRare, record: rec, budget: time.Minute, env: []string{"HANG_IN=" + process}}.command(t)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	done := startUntil(t, cmd, filepath.Join(rec, "started"))
+	if left, err := os.ReadDir(tmp); err != nil || len(left) == 0 {
+		t.Fatalf("the campaign keeps nothing in its TMPDIR (%v), so finding nothing there afterwards would show nothing", err)
+	}
+	signalGroup(t, cmd.Process.Pid, sig)
+	select {
+	case err := <-done:
+		if ee, ok := errors.AsType[*exec.ExitError](err); !ok || ee.ExitCode() != 1 {
+			t.Errorf("%v; an interrupted campaign exits 1, through its cleanup\n%s", err, stderr.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still running 5 seconds after the signal; assure kills it then, and the copy stays")
+	}
+	if !groupEnds(cmd.Process.Pid) {
+		t.Error("a test process is still running")
+	}
+	if left, err := os.ReadDir(tmp); err != nil || len(left) > 0 {
+		t.Errorf("left %v in the temporary directory (%v)", left, err)
+	}
+	if stdout.Len() > 0 {
+		t.Errorf("an interrupted campaign printed a response: %s", stdout.String())
+	}
+	wantSameState(t, "work tree", tree, treeState(t, f.root))
+	wantSameState(t, "virtualenv", venv, venvState(t, f.venv))
+}
+
+// startUntil starts cmd in a process group of its own and returns once the file started exists.
+func startUntil(t *testing.T, cmd *exec.Cmd, started string) (done chan error) {
+	t.Helper()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { signalGroup(t, cmd.Process.Pid, syscall.SIGKILL) })
+	done = make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(started); err == nil {
+			return done
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("the campaign ended before the signal: %v", err)
+		default:
+		}
+	}
+	t.Fatal("the campaign did not get to the point to interrupt")
+	return nil
+}

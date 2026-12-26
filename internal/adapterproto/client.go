@@ -41,6 +41,7 @@ type Describe struct {
 	Patterns   map[string][]string  `json:"patterns"`
 	Objectives map[string]Objective `json:"objectives"`
 	Reference  string               `json:"reference,omitempty"`
+	Campaign   bool                 `json:"campaign,omitempty"`
 }
 
 type Evidence struct {
@@ -135,12 +136,15 @@ func invoke(exe, dir, name, sub string, timeout time.Duration, args ...string) (
 }
 
 func invokeCapped(exe, dir, name, sub string, timeout time.Duration, limit int, args ...string) ([]byte, error) {
-	var ctx context.Context
+	return invokeContext(context.Background(), (*exec.Cmd).Run, exe, dir, name, sub, timeout, limit, args...)
+}
+
+func invokeContext(ctx context.Context, run func(*exec.Cmd) error, exe, dir, name, sub string, timeout time.Duration, limit int, args ...string) ([]byte, error) {
 	var cancel context.CancelFunc
 	if timeout > 0 {
-		ctx, cancel = context.WithTimeout(context.Background(), timeout)
+		ctx, cancel = context.WithTimeout(ctx, timeout)
 	} else {
-		ctx, cancel = context.WithCancel(context.Background())
+		ctx, cancel = context.WithCancel(ctx)
 	}
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, append([]string{sub}, args...)...)
@@ -148,13 +152,15 @@ func invokeCapped(exe, dir, name, sub string, timeout time.Duration, limit int, 
 	cmd.WaitDelay = time.Second
 	stdout, stderr := &capped{max: limit, stop: true}, &capped{max: maxStderr}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err := cmd.Run()
+	err := run(cmd)
 	fail := func(format string, a ...any) error {
 		return &Error{Adapter: name, Sub: sub, Err: fmt.Errorf(format, a...)}
 	}
 	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return nil, fail("killed after timeout of %s", timeout)
+	case err != nil && ctx.Err() != nil:
+		return nil, fail("interrupted: %w", ctx.Err())
 	case startFailed(err):
 		return nil, &Error{Adapter: name, Sub: sub, Err: unstartable{err}}
 	case stdout.overflow:
@@ -166,10 +172,11 @@ func invokeCapped(exe, dir, name, sub string, timeout time.Duration, limit int, 
 }
 
 var protocols = map[schemas.Kind]int{
-	schemas.AdapterDescribe: 2,
+	schemas.AdapterDescribe: 3,
 	schemas.AdapterClassify: 0,
 	schemas.AdapterRun:      2,
 	schemas.AdapterTools:    2,
+	schemas.AdapterCampaign: 0,
 }
 
 func protocolOf(out []byte) (int64, bool) {
@@ -283,17 +290,24 @@ func runObjective(dir, lang string, timeout time.Duration, args ...string) (Run,
 	if err := conform(name, "run", schemas.AdapterRun, raw, &r); err != nil {
 		return Run{}, err
 	}
-	for _, tool := range slices.Sorted(maps.Keys(r.PinnedBy)) {
-		if _, ok := r.ToolVersions[tool]; !ok {
-			return Run{}, &Error{Adapter: name, Sub: "run", Err: fmt.Errorf("response violates the protocol: /pinned_by: %q has no tool_versions entry", tool)}
-		}
-	}
-	for _, tool := range r.Untracked {
-		if _, ok := r.PinnedBy[tool]; !ok {
-			return Run{}, &Error{Adapter: name, Sub: "run", Err: fmt.Errorf("response violates the protocol: /untracked: %q has no pinned_by entry", tool)}
-		}
+	if err := checkPins(r.ToolVersions, r.PinnedBy, r.Untracked); err != nil {
+		return Run{}, &Error{Adapter: name, Sub: "run", Err: err}
 	}
 	return r, nil
+}
+
+func checkPins(versions, pinnedBy map[string]string, untracked []string) error {
+	for _, tool := range slices.Sorted(maps.Keys(pinnedBy)) {
+		if _, ok := versions[tool]; !ok {
+			return fmt.Errorf("response violates the protocol: /pinned_by: %q has no tool_versions entry", tool)
+		}
+	}
+	for _, tool := range untracked {
+		if _, ok := pinnedBy[tool]; !ok {
+			return fmt.Errorf("response violates the protocol: /untracked: %q has no pinned_by entry", tool)
+		}
+	}
+	return nil
 }
 
 func RunTools(dir, lang string) (Tools, error) {

@@ -33,6 +33,40 @@ prompts say which files each should edit, and nothing enforces it.
 | `/assure:bugfix <issue\|seed>` | by you | Verifier writes a failing test, implementer fixes it, fast check passes; you commit with a `fix(<scope>):` subject |
 | `audit` | by the model when you ask to audit or harden tests, or `/assure:audit <scope>` | Runs `assure audit` on what you name (down to one function), then walks each finding: pass, act (verifier hardens it), or document (to the file or command destination you configure). You commit hardening tests with a `test(<scope>):` subject, separate from any `fix` commit |
 
+## Fuzz your changes before pushing
+
+`assure fuzz` runs the fuzz and property tests that reach your code, with new random inputs each
+time. It changes no verdict and writes nothing to the work tree outside assure's state directory.
+
+1. Fuzz the lines you have not committed yet, for 5 minutes:
+
+   ```sh
+   assure fuzz
+   ```
+
+   To fuzz every commit on your branch, name the branch it will merge into:
+
+   ```sh
+   assure fuzz --merge-base-with origin/main
+   ```
+
+   To fuzz code whether or not it changed, name it as you would for `assure audit`:
+
+   ```sh
+   assure fuzz internal/decode --budget 2m
+   ```
+
+2. Read the line for each target. `ran` means no input failed, `crashed` means one did, `failing`
+   means the test was already red, and `not-run` gives the reason. A target with few runs was
+   barely tested. If many are `not-run`, raise `--budget` or narrow the scope: when the
+   budget cannot hold them all, the targets beside the scoped files run first. Finding the targets
+   counts against the budget; a second campaign on the same commit skips it if the work tree is clean.
+3. For each crasher, run the `reproduce` command from the findings file, whose path is on the last
+   line. The failing input stays in the state directory until you delete it.
+
+The exit status is 0 even when a target crashed, 1 when a language could not be fuzzed, and 2 for a
+usage or manifest error.
+
 ## User-level manifests
 
 You can hold your own changes to assure on a project that has not adopted it, such as an

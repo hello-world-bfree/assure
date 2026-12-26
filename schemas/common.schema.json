@@ -32,6 +32,31 @@
     "protocolV2": {
       "const": 2
     },
+    "protocolV3": {
+      "const": 3
+    },
+    "seed": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "campaignTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "path", "found_by", "status", "seconds", "runs"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "path": { "$ref": "#/$defs/repoPath" },
+        "found_by": { "enum": ["coverage", "name"] },
+        "status": { "enum": ["ran", "failing", "not-run"] },
+        "reason": { "$ref": "#/$defs/nonEmptyString" },
+        "seconds": { "type": "number", "minimum": 0 },
+        "runs": { "type": "integer", "minimum": 0 },
+        "inputs": { "type": "integer", "minimum": 0 }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "const": "ran" } } },
+      "then": { "properties": { "reason": false, "runs": { "minimum": 1 } } },
+      "else": { "required": ["reason"], "properties": { "runs": { "maximum": 0 }, "inputs": false } }
+    },
     "toolNames": {
       "type": "array",
       "minItems": 1,

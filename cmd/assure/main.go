@@ -22,6 +22,7 @@ Commands:
   classify   Print level, language, and role for each path
   context    Print the level map and applicable objectives
   evaluate   Decide every applicable objective and write the report
+  fuzz       Run fuzz and property targets with fresh inputs for a fixed time (advisory)
   init       Print an annotated assurance.yaml template; --user writes it as this repo's user-level manifest
   hook       Handle a Claude Code hook event (JSON on stdin)
   reference  Print an adapter's testing reference for a language
@@ -39,6 +40,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"context":   runContext,
 	"check":     runCheck,
 	"evaluate":  runEvaluate,
+	"fuzz":      runFuzz,
 	"hook":      runHook,
 	"init":      runInit,
 	"classify":  runClassify,

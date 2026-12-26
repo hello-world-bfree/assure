@@ -15,13 +15,14 @@ import (
 	ievidence "github.com/hello-world-bfree/assure/internal/evidence"
 )
 
+type istanbulPos struct {
+	Line   int  `json:"line"`
+	Column *int `json:"column"` // nil at the end of a line
+}
+
 type istanbulRange struct {
-	Start struct {
-		Line int `json:"line"`
-	} `json:"start"`
-	End struct {
-		Line int `json:"line"`
-	} `json:"end"`
+	Start istanbulPos `json:"start"`
+	End   istanbulPos `json:"end"`
 }
 
 type istanbulFunc struct {

@@ -13,5 +13,20 @@
   "zero-total.json": [{"location": "/scores/0/total", "keyword": "minimum"}],
   "advisory-false.json": [{"location": "/scores/0/advisory", "keyword": "const"}],
   "missing-unaudited.json": [{"location": "", "keyword": "required"}],
-  "unaudited-without-message.json": [{"location": "/unaudited/0", "keyword": "required"}]
+  "unaudited-without-message.json": [{"location": "/unaudited/0", "keyword": "required"}],
+  "crasher-without-path.json": [{"location": "/findings/0", "keyword": "required"}],
+  "crasher-without-target.json": [{"location": "/findings/0", "keyword": "required"}],
+  "crasher-without-reproduce.json": [{"location": "/findings/0", "keyword": "required"}],
+  "crasher-with-line.json": [{"location": "/findings/0/line", "keyword": ""}],
+  "crasher-with-level.json": [{"location": "/findings/0/level", "keyword": ""}],
+  "crasher-empty-input-file.json": [{"location": "/findings/0/input_file", "keyword": "minLength"}],
+  "mutant-with-target.json": [{"location": "/findings/0/target", "keyword": ""}],
+  "mutant-with-reproduce.json": [{"location": "/findings/0/reproduce", "keyword": ""}],
+  "mutant-with-input-file.json": [{"location": "/findings/0/input_file", "keyword": ""}],
+  "finding-without-kind.json": [{"location": "/findings/0", "keyword": "required"}],
+  "campaign-without-seed.json": [{"location": "/campaign", "keyword": "required"}],
+  "campaign-extra-field.json": [{"location": "/campaign", "keyword": "additionalProperties"}],
+  "campaign-numeric-seed.json": [{"location": "/campaign/seed", "keyword": "type"}],
+  "campaign-negative-budget.json": [{"location": "/campaign/budget_seconds", "keyword": "minimum"}],
+  "campaign-target-ran-with-reason.json": [{"location": "/campaign/targets/go/0/reason", "keyword": ""}]
 }

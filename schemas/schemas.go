@@ -31,6 +31,7 @@ const (
 	AdapterClassify Kind = "adapter-classify"
 	AdapterRun      Kind = "adapter-run"
 	AdapterTools    Kind = "adapter-tools"
+	AdapterCampaign Kind = "adapter-campaign"
 	AdapterCache    Kind = "adapter-cache"
 	AdapterScope    Kind = "adapter-scope"
 	AuditFindings   Kind = "audit-findings"
@@ -63,6 +64,7 @@ var kinds = map[Kind]struct {
 	AdapterClassify: {base + "adapter-classify.schema.json", jsonDoc},
 	AdapterRun:      {base + "adapter-run.schema.json", jsonDoc},
 	AdapterTools:    {base + "adapter-tools.schema.json", jsonDoc},
+	AdapterCampaign: {base + "adapter-campaign.schema.json", jsonDoc},
 	AdapterCache:    {base + "adapter-cache.schema.json", jsonDoc},
 	AdapterScope:    {"https://assure.invalid/schemas/v0/adapter-scope.schema.json", jsonDoc},
 	AuditFindings:   {"https://assure.invalid/schemas/v0/audit-findings.schema.json", jsonDoc},

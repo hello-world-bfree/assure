@@ -93,46 +93,49 @@ func record(m map[string]string, k, v string) {
 	}
 }
 
-func execute(fn runner, ra adapterkit.RunArgs) (runResponse, error) {
-	obj, out := ra.Objective, ra.Out
+// newRunContext selects the units ra covers and resolves the tools of each. env is the reason the
+// environment cannot run them.
+func newRunContext(ra adapterkit.RunArgs, tools []string) (c runContext, resp runResponse, env string, err error) {
 	wd, err := os.Getwd()
 	if err != nil {
-		return runResponse{}, err
+		return c, resp, "", err
 	}
-	c := runContext{root: realPath(wd), ref: ra.ChangedFrom, scope: ra.Scope, out: out, tools: map[string]map[string]resolved{}}
+	c = runContext{root: realPath(wd), ref: ra.ChangedFrom, scope: ra.Scope, out: ra.Out, tools: map[string]map[string]resolved{}}
 	if !onPath("node") {
-		return environment("node is not on PATH; install the Node version the repository's CI uses"), nil
+		return c, resp, "node is not on PATH; install the Node version the repository's CI uses", nil
 	}
 	nodeVersion, err := adapterkit.ToolOutput(c.root, "node", "--version")
 	if err != nil {
-		return runResponse{}, err
+		return c, resp, "", err
 	}
 	top, err := adapterkit.ToolOutput(c.root, "git", "rev-parse", "--show-toplevel")
 	if err != nil {
-		return runResponse{}, err
+		return c, resp, "", err
 	}
 	c.top = realPath(top)
 	paths, err := selectedPaths(c.root, ra)
 	if err != nil {
-		return runResponse{}, err
+		return c, resp, "", err
 	}
-	sel, msg, err := selectUnits(c.root, c.top, paths)
-	if err != nil {
-		return runResponse{}, err
+	if c.sel, env, err = selectUnits(c.root, c.top, paths); err != nil || env != "" {
+		return c, resp, env, err
 	}
-	if msg != "" {
-		return environment(msg), nil
+	if resp, env, err = c.resolveUnits(tools); err != nil || env != "" {
+		return c, resp, env, err
 	}
-	c.sel = sel
-	resp, env, err := c.resolveUnits(obj)
+	resp.ToolVersions["node"] = nodeVersion
+	return c, resp, "", nil
+}
+
+func execute(fn runner, ra adapterkit.RunArgs) (runResponse, error) {
+	c, resp, env, err := newRunContext(ra, objectiveTools[ra.Objective])
 	if err != nil {
 		return runResponse{}, err
 	}
 	if env != "" {
 		return environment(env), nil
 	}
-	resp.ToolVersions["node"] = nodeVersion
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	if err := os.MkdirAll(c.out, 0o755); err != nil {
 		return runResponse{}, err
 	}
 	resp.Evidence, env, err = fn(c)
@@ -152,10 +155,10 @@ func selectedPaths(root string, ra adapterkit.RunArgs) ([]string, error) {
 	return adapterkit.ChangedPaths(root, ra.ChangedFrom)
 }
 
-func (c *runContext) resolveUnits(obj string) (runResponse, string, error) {
+func (c *runContext) resolveUnits(tools []string) (runResponse, string, error) {
 	resp := runResponse{Protocol: 2, ToolVersions: map[string]string{}, PinnedBy: map[string]string{}}
 	for _, unit := range slices.Sorted(maps.Keys(c.sel)) {
-		rs, env, err := resolveTools(c.top, unit, objectiveTools[obj])
+		rs, env, err := resolveTools(c.top, unit, tools)
 		if err != nil || env != "" {
 			return runResponse{}, env, err
 		}

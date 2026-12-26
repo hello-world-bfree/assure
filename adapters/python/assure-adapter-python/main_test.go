@@ -102,8 +102,8 @@ func TestDescribeConformsToProtocol(t *testing.T) {
 	if v["reference"] != "python" {
 		t.Fatalf("reference = %v; assure reference python cannot find this adapter's reference", v["reference"])
 	}
-	if v["protocol"] != float64(2) {
-		t.Fatalf("protocol = %v; describe must announce protocol 2, the protocol without CODE-* objectives", v["protocol"])
+	if v["protocol"] != float64(3) {
+		t.Fatalf("protocol = %v; describe must announce protocol 3, or an assure that expects 3 refuses this adapter as coming from another release", v["protocol"])
 	}
 	var fast []string
 	for id, o := range v["objectives"].(map[string]any) {

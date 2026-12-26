@@ -29,12 +29,15 @@
         "required": ["id", "kind", "language", "detail"],
         "properties": {
           "id": { "type": "string", "pattern": "^[0-9a-f]{16}(-[1-9][0-9]*)?$" },
-          "kind": { "enum": ["surviving-mutant", "uncovered", "missing-fuzz", "tests-failing"] },
+          "kind": { "enum": ["surviving-mutant", "uncovered", "missing-fuzz", "tests-failing", "crasher"] },
           "language": { "$ref": "common.schema.json#/$defs/languageId" },
           "path": { "$ref": "common.schema.json#/$defs/repoPath" },
           "line": { "type": "integer", "minimum": 1 },
           "level": { "$ref": "common.schema.json#/$defs/level" },
-          "detail": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
+          "detail": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "target": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "reproduce": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "input_file": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
         },
         "allOf": [
           {
@@ -48,6 +51,11 @@
           {
             "if": { "required": ["kind"], "properties": { "kind": { "const": "tests-failing" } } },
             "then": { "properties": { "path": false, "line": false, "level": false } }
+          },
+          {
+            "if": { "required": ["kind"], "properties": { "kind": { "const": "crasher" } } },
+            "then": { "required": ["path", "target", "reproduce"], "properties": { "line": false, "level": false } },
+            "else": { "properties": { "target": false, "reproduce": false, "input_file": false } }
           }
         ]
       }
@@ -66,6 +74,22 @@
           "percent": { "$ref": "common.schema.json#/$defs/percent" },
           "threshold": { "$ref": "common.schema.json#/$defs/percent" },
           "advisory": { "const": true }
+        }
+      }
+    },
+    "campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["budget_seconds", "seed", "targets"],
+      "properties": {
+        "budget_seconds": { "type": "number", "minimum": 0 },
+        "seed": { "$ref": "common.schema.json#/$defs/seed" },
+        "targets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/campaignTarget" }
+          }
         }
       }
     },

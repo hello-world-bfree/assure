@@ -1,0 +1,1 @@
+{"protocol":0,"targets":[{"name":"test_codec","path":"tests/test_codec_fuzz.py","found_by":"name","status":"not-run","reason":"no run finished in its share","seconds":12,"runs":0}],"crashers":[],"tool_versions":{"hypothesis":"6.178.0"},"pinned_by":{}}

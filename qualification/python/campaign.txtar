@@ -1,0 +1,64 @@
+A bug that VER-ROBUST-FUZZ passes and a campaign finds. verify reads a checksum of 0 as a missing
+one, so it rejects a payload whose checksum is 0, which is about 1 in 1,000. The 100 examples drawn
+from the HEAD seed hold none; about 7% of seeds would. The seed changes with any edit to this case
+or its deps. If the property then fails in assure evaluate, change head.msg to draw another seed.
+
+-- deps --
+full
+-- base/assurance.yaml --
+version: 0
+catalog: v0
+languages: [python]
+default_level: B
+components:
+  - path: src/**
+    level: B
+    inputs: true
+-- base/.gitignore --
+.venv/
+.hypothesis/
+__pycache__/
+-- base/src/qual/__init__.py --
+-- base/src/qual/double.py --
+def double(x):
+    return 2 * x
+-- head/src/qual/checksum.py --
+from zlib import crc32
+
+
+def checksum(payload):
+    return crc32(payload.encode(), 7) & 0x3FF
+
+
+def verify(payload, total):
+    """Whether total is the checksum of payload. The sender sends 0 when it computed none."""
+    return total != 0 and total == checksum(payload)
+-- head/tests/qual/test_checksum.py --
+from qual.checksum import checksum, verify
+
+
+def test_verify_accepts_only_the_checksum():
+    assert checksum("ada") == 493
+    assert verify("ada", 493)
+    assert not verify("ada", 492)
+    assert not verify("ada", 0)
+-- head/tests/qual/test_checksum_fuzz.py --
+from hypothesis import given, strategies as st
+
+from qual.checksum import checksum, verify
+
+
+@given(st.text())
+def test_verify_accepts_its_checksum(payload):
+    assert verify(payload, checksum(payload))
+-- head.msg --
+feat(src): add checksum and verify
+-- expect.json --
+{
+  "objectives": [
+    {"objective": "VER-COVERAGE-RESOLUTION", "language": "python", "status": "pass"},
+    {"objective": "VER-MUTATION-CHANGED", "language": "python", "status": "pass"},
+    {"objective": "VER-ROBUST-FUZZ", "language": "python", "status": "pass"},
+    {"objective": "VER-TESTS-PASS", "language": "python", "status": "pass"}
+  ]
+}

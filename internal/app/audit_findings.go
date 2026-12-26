@@ -38,16 +38,20 @@ type AuditFindings struct {
 	Findings     []AuditFinding               `json:"findings"`
 	Scores       []AuditScore                 `json:"scores"`
 	Unaudited    []AuditUnaudited             `json:"unaudited"`
+	Campaign     *FuzzCampaign                `json:"campaign,omitempty"`
 }
 
 type AuditFinding struct {
-	ID       string     `json:"id"`
-	Kind     string     `json:"kind"`
-	Language string     `json:"language"`
-	Path     string     `json:"path,omitempty"`
-	Line     int        `json:"line,omitempty"`
-	Level    core.Level `json:"level,omitempty"`
-	Detail   string     `json:"detail"`
+	ID        string     `json:"id"`
+	Kind      string     `json:"kind"`
+	Language  string     `json:"language"`
+	Path      string     `json:"path,omitempty"`
+	Line      int        `json:"line,omitempty"`
+	Level     core.Level `json:"level,omitempty"`
+	Detail    string     `json:"detail"`
+	Target    string     `json:"target,omitempty"`
+	Reproduce string     `json:"reproduce,omitempty"`
+	InputFile string     `json:"input_file,omitempty"`
 }
 
 type AuditScore struct {

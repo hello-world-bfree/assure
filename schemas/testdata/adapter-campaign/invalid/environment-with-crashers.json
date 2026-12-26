@@ -1,0 +1,1 @@
+{"protocol":0,"targets":[],"crashers":[{"target":"FuzzDecode","path":"internal/decode/decode_fuzz_test.go","counterexample":"{","reproduce":"go test -run ^FuzzDecode$ ./internal/decode","reproduced":true}],"tool_versions":{"go":"go1.27.5"},"pinned_by":{"go":"go.mod"},"environment":{"message":"go is not on PATH"}}

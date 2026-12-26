@@ -360,7 +360,11 @@ func prepareCase(t *testing.T, c qcase, adapter string) preparedCase {
 
 func evaluateReport(t *testing.T, c qcase, adapter string, env []string) (report, string) {
 	t.Helper()
-	p := prepareCase(t, c, adapter)
+	return evaluatePrepared(t, prepareCase(t, c, adapter), env)
+}
+
+func evaluatePrepared(t *testing.T, p preparedCase, env []string) (report, string) {
+	t.Helper()
 	root, base, path, tools := p.root, p.base, p.path, p.tools
 	report := filepath.Join(t.TempDir(), "report.json")
 	cmd := exec.CommandContext(t.Context(), tools["assure"], "evaluate", "--changed-from", base, "--report", report, "--date", "2026-01-01")

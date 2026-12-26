@@ -14,7 +14,7 @@ import (
 )
 
 func AddedLines(root, ref string) (map[string][]int, error) {
-	cmd := exec.CommandContext(context.Background(), "git", "-c", "core.quotePath=false", "diff", "-U0", "--no-ext-diff", "--no-color",
+	cmd := exec.CommandContext(context.Background(), "git", "-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0", "--no-ext-diff", "--no-textconv", "--no-color",
 		"--no-renames", "--relative", "--no-prefix", ref, "--")
 	cmd.Dir = root
 	var stderr bytes.Buffer
@@ -37,7 +37,16 @@ func AddedLines(root, ref string) (map[string][]int, error) {
 		if p == "" {
 			continue
 		}
-		n, err := lineCount(filepath.Join(root, filepath.FromSlash(p)))
+		file := filepath.Join(root, filepath.FromSlash(p))
+		// git also lists nested repositories, dangling symlinks, and symlinks to directories.
+		info, err := os.Stat(file)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		n, err := lineCount(file)
 		if err != nil {
 			return nil, err
 		}

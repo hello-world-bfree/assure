@@ -82,7 +82,7 @@ func auditSummary(b *strings.Builder, path string) ([]string, error) {
 	if b.Len() > 0 {
 		b.WriteString("\n")
 	}
-	b.WriteString(auditCountLine(fs.Findings, path) + "\n")
+	b.WriteString(countLine("audit", fs.Findings, path) + "\n")
 	var notAudited []string
 	for _, u := range slices.SortedFunc(slices.Values(fs.Unaudited), func(a, b app.AuditUnaudited) int { return strings.Compare(a.Language, b.Language) }) {
 		line := "audit: " + u.Language + " not audited: " + strings.Join(strings.Fields(u.Message), " ")
@@ -92,9 +92,9 @@ func auditSummary(b *strings.Builder, path string) ([]string, error) {
 	return notAudited, nil
 }
 
-func auditCountLine(fs []app.AuditFinding, path string) string {
+func countLine(command string, fs []app.AuditFinding, path string) string {
 	if len(fs) == 0 {
-		return "audit: 0 findings in " + path
+		return command + ": 0 findings in " + path
 	}
 	byKind := map[string]int{}
 	for _, f := range fs {
@@ -108,5 +108,5 @@ func auditCountLine(fs []app.AuditFinding, path string) string {
 	if len(fs) == 1 {
 		noun = "finding"
 	}
-	return fmt.Sprintf("audit: %d %s (%s) in %s", len(fs), noun, strings.Join(parts, ", "), path)
+	return fmt.Sprintf("%s: %d %s (%s) in %s", command, len(fs), noun, strings.Join(parts, ", "), path)
 }

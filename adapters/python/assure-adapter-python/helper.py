@@ -118,6 +118,20 @@ def syntax(path):
     return {}
 
 
+def contexts(path):
+    from coverage import CoverageData
+
+    data = CoverageData(path)
+    data.read()
+    files = {}
+    for name in data.measured_files():
+        by_context = files.setdefault(name, {})
+        for line, names in data.contexts_by_lineno(name).items():
+            for context in names:
+                by_context.setdefault(context, []).append(line)
+    return files
+
+
 mode, paths = sys.argv[1], sys.argv[2:]
-handler = {"files": describe, "config": config, "syntax": syntax}[mode]
+handler = {"files": describe, "config": config, "syntax": syntax, "contexts": contexts}[mode]
 json.dump({p: handler(p) for p in paths}, sys.stdout)

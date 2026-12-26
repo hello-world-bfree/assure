@@ -30,7 +30,7 @@ func flakyFixture(t *testing.T, junit string) string {
 	writeFile(t, root, "p/x.xx", "one\n")
 	bin := t.TempDir()
 	script := "#!/bin/sh\ncase \"$1\" in\n" +
-		`describe) printf '%s' '{"protocol":2,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}}' ;;` + "\n" +
+		`describe) printf '%s' '{"protocol":3,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}}' ;;` + "\n" +
 		`run) mkdir -p "$6"; printf '%s' '` + junit + `' > "$6/junit.xml"
      printf '%s' '{"protocol":2,"evidence":[{"type":"test.junit","path":"junit.xml"}],"tool_versions":{"t":"1"},"pinned_by":{}}' ;;` + "\n" +
 		"*) echo \"assure-adapter-xx: unexpected $*\" >&2; exit 1 ;;\nesac\n"

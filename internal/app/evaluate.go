@@ -108,7 +108,12 @@ func revParse(root, ref string) (string, error) {
 }
 
 func MergeBase(root, ref string) (string, error) {
-	out, err := git(root, "merge-base", "HEAD", ref)
+	var out []string
+	// Resolving the ref first keeps git merge-base from reading one like --octopus as an option.
+	commit, err := revParse(root, ref)
+	if err == nil {
+		out, err = git(root, "merge-base", "HEAD", commit)
+	}
 	if err != nil || len(out) == 0 {
 		return "", fmt.Errorf("no merge base of HEAD and %s; git fetch %s first, or check out with fetch-depth: 0 in CI", ref, ref)
 	}

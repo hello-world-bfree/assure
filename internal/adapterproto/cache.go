@@ -120,3 +120,16 @@ func Descriptions(root, stateDir string, langs []string) (map[string]Describe, m
 	}
 	return out, errs
 }
+
+// ExecutableSHA256 identifies the build of a language's adapter.
+func ExecutableSHA256(lang string) (string, error) {
+	exe, err := Resolve(lang)
+	if err != nil {
+		return "", err
+	}
+	sum, err := fileSHA256(exe)
+	if err != nil {
+		return "", &Error{Adapter: Executable(lang), Sub: "hash", Err: err}
+	}
+	return sum, nil
+}

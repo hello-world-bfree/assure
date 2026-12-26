@@ -124,8 +124,8 @@ func TestDescribeConformsToProtocol(t *testing.T) {
 	if v["reference"] != "typescript" {
 		t.Fatalf("reference = %v; assure reference typescript cannot find this adapter's reference", v["reference"])
 	}
-	if v["protocol"] != float64(2) {
-		t.Fatalf("protocol = %v; describe must announce protocol 2 so an assure from before CODE-* left the catalog refuses it with the same-release error", v["protocol"])
+	if v["protocol"] != float64(3) {
+		t.Fatalf("protocol = %v; describe must announce protocol 3, or an assure that expects 3 refuses this adapter as coming from another release", v["protocol"])
 	}
 	var fast []string
 	for id, o := range v["objectives"].(map[string]any) {

@@ -1,0 +1,1 @@
+{"protocol":0,"targets":[{"name":"FuzzDecode","path":"internal/decode/decode_fuzz_test.go","found_by":"coverage","status":"ran","seconds":1,"runs":0}],"crashers":[],"tool_versions":{"go":"go1.27.5"},"pinned_by":{"go":"go.mod"}}

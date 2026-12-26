@@ -8,6 +8,7 @@ skill; this file covers only what is specific to TypeScript.
 - [Properties with fast-check](#properties-with-fast-check)
 - [Generators and assertions](#generators-and-assertions)
 - [Fuzz files (`VER-ROBUST-FUZZ`)](#fuzz-files-ver-robust-fuzz)
+- [Campaigns (`assure fuzz`)](#campaigns-assure-fuzz)
 - [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
 - [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
 
@@ -67,8 +68,8 @@ test("decode inverts encode", () => {
 });
 ```
 
-A failing property prints its seed and shrunk counterexample. Keep the counterexample as an
-`examples` entry (below), not as a pinned `seed`.
+A failing property prints its seed and shrunk counterexample. Keep the counterexample as a test under
+a new name (see [Fuzz files](#fuzz-files-ver-robust-fuzz)), not as a pinned `seed`.
 
 ## Generators and assertions
 
@@ -131,10 +132,45 @@ test("decode never throws on arbitrary text", () => {
 });
 ```
 
-- Every crasher you fix becomes an entry in `examples`. Each entry is a tuple, one value per
-  arbitrary. Examples run before generated inputs, on every run, so the entry is the regression
-  test.
+- Every crasher you fix becomes a test under a new name that runs the code on the counterexample.
+  [Fail-on-base](#fail-on-base-ver-fail-on-base) selects only new names, so it does not check an
+  `examples` entry added to an existing property.
+- `examples` holds inputs the property must always try. Each entry is a tuple, one value per
+  arbitrary. Examples run before generated inputs, on every run.
 - The file ends in `.test.ts`, so `VER-TESTS-PASS` runs it too.
+
+## Campaigns (`assure fuzz`)
+
+A campaign runs, with new random inputs, every test file that imports `fast-check` or
+`@fast-check/vitest` and executes a line in the scope. The file may be anywhere in the unit, if vitest
+runs it with the project's own config. Its target is the whole file, so its example-based tests run
+too.
+
+- A file that reaches fast-check only through a helper module is not found.
+- Lines that run while a module is imported do not count, unless they are inside a function the import
+  calls.
+- Lines that a `v8 ignore` comment covers do not count.
+
+Without `@vitest/coverage-v8`, a campaign runs only the scoped files' fuzz files (see above).
+
+Tests run in a copy of the unit's tracked and untracked files, with the installed `node_modules`. A
+test that needs an ignored file or the `.git` directory fails there and is reported as already
+failing.
+
+- **Seeds.** Each round is a new vitest process with a new `ASSURE_SEED`. Without the
+  [setup file](#seeding-fast-check-from-assure_seed) the inputs are still random, but the reproduce
+  command draws different ones, and the finding says so.
+- **Rounds.** fast-check's run count is set only in project code, so every round tries the same number
+  of inputs, 100 by default. fast-check prints no count for a pass, so a campaign reports rounds
+  only.
+- **Time limits.** Vitest's test and hook timeouts are off unless a test sets its own. An input that
+  makes the code loop forever is not reported: its round is stopped when the target's share ends, and
+  so is one still shrinking.
+
+A crasher names the failing test and its counterexample. To turn it into a regression test, write a
+test under a new name that calls the code with those values and makes the property's assertion. You
+can add the counterexample to the property's `examples` as well, but
+[fail-on-base](#fail-on-base-ver-fail-on-base) does not check that entry.
 
 ## Mutation (`VER-MUTATION-CHANGED`)
 

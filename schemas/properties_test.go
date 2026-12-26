@@ -270,16 +270,20 @@ var describeGen = rapid.Custom(func(t *rapid.T) sample {
 		claims = append(claims, pathGen.Draw(t, "claim"))
 		r.bad("/claims", idx(i), badPath...)
 	}
-	doc := map[string]any{"protocol": 2, "languages": la, "claims": claims, "patterns": patterns, "objectives": objectives}
+	doc := map[string]any{"protocol": 3, "languages": la, "claims": claims, "patterns": patterns, "objectives": objectives}
 	if rapid.Bool().Draw(t, "hasref") {
 		doc["reference"] = rapid.SampledFrom(langs).Draw(t, "ref")
 	}
+	if rapid.Bool().Draw(t, "campaign") {
+		doc["campaign"] = true
+	}
 	r.bad("", "reference", badLang...)
+	r.bad("", "campaign", false, "true", 1)
 	r.root("x", []any{})
 	r.closed("")
 	r.required("", "protocol", "languages", "claims", "patterns", "objectives")
 	r.bad("", "claims", "x", []any{})
-	r.bad("", "protocol", badProtocolV2...)
+	r.bad("", "protocol", 0, 1, 2, 4, "3")
 	r.bad("", "languages", "x", []any{}, []any{langs[0], langs[0]})
 	r.bad("", "patterns", "x", map[string]any{"source": []any{}}, map[string]any{"test": "x"}, map[string]any{"test": []any{"/abs"}})
 	r.bad("", "objectives", "x", map[string]any{"ver-x": map[string]any{"tool": "t"}}, map[string]any{"VER-X": "x"},
@@ -639,7 +643,7 @@ var reportGen = rapid.Custom(func(t *rapid.T) sample {
 })
 
 var (
-	findingKinds = []string{"surviving-mutant", "uncovered", "missing-fuzz", "tests-failing"}
+	findingKinds = []string{"surviving-mutant", "uncovered", "missing-fuzz", "tests-failing", "crasher"}
 	badFindingID = []any{"0123456789ABCDEF", "0123456789abcde", "0123456789abcdef0", "0123456789abcdef-0", "0123456789abcdef-", 7}
 )
 
@@ -660,7 +664,22 @@ func findingOf(t *rapid.T, r *rec, p string) map[string]any {
 	r.bad(p, "path", badPath...)
 	r.bad(p, "line", 0, 1.5, "1")
 	r.bad(p, "level", badLevel...)
+	for _, k := range []string{"target", "reproduce", "input_file"} {
+		r.bad(p, k, badText...)
+		if kind != "crasher" {
+			r.bad(p, k, textGen.Draw(t, "stray "+k))
+		}
+	}
 	switch kind {
+	case "crasher":
+		f["path"], f["target"], f["reproduce"] = pathGen.Draw(t, "path"), textGen.Draw(t, "target"), textGen.Draw(t, "reproduce")
+		if rapid.Bool().Draw(t, "has input_file") {
+			f["input_file"] = textGen.Draw(t, "input_file")
+		}
+		r.required(p, "path", "target", "reproduce")
+		r.bad(p, "line", rapid.IntRange(1, 5000).Draw(t, "stray line"))
+		r.bad(p, "level", levelGen.Draw(t, "stray level"))
+		r.add("crasher relabelled keeps its target", p, op{at: p, key: "kind", val: rapid.SampledFrom(findingKinds[:4]).Draw(t, "relabel")})
 	case "surviving-mutant", "uncovered":
 		f["path"], f["line"], f["level"] = pathGen.Draw(t, "path"), rapid.IntRange(1, 5000).Draw(t, "line"), levelGen.Draw(t, "level")
 		r.required(p, "path", "line", "level")
@@ -745,6 +764,10 @@ var auditFindingsGen = rapid.Custom(func(t *rapid.T) sample {
 		"scores":        scores,
 		"unaudited":     unaudited,
 	}
+	if rapid.Bool().Draw(t, "from a campaign") {
+		doc["campaign"] = findingsCampaignOf(t, r)
+	}
+	r.bad("", "campaign", "x", []any{})
 	r.root("x", []any{})
 	r.closed("")
 	r.required("", "version", "commit", "dirty", "scope", "tool_versions", "findings", "scores", "unaudited")
@@ -772,6 +795,7 @@ var generators = map[Kind]*rapid.Generator[sample]{
 	AdapterClassify: classifyGen,
 	AdapterRun:      runGen,
 	AdapterTools:    toolsGen,
+	AdapterCampaign: campaignGen,
 }
 
 func deepCopy(v any) any {

@@ -1,0 +1,1 @@
+{"protocol":0,"targets":[{"name":"","path":"a_test.go","found_by":"name","status":"ran","seconds":1,"runs":1}],"crashers":[],"tool_versions":{"go":"go1.27.5"},"pinned_by":{"go":"go.mod"}}

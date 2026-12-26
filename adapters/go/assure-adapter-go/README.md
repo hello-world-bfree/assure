@@ -11,7 +11,7 @@ go build -o "$HOME/go/bin/assure-adapter-go" ./adapters/go/assure-adapter-go
 
 | Objective | Tool |
 |---|---|
-| `VER-TESTS-PASS`, `VER-FAIL-ON-BASE`, `VER-ROBUST-FUZZ`, `VER-COVERAGE-RESOLUTION` | `go` |
+| `VER-TESTS-PASS`, `VER-FAIL-ON-BASE`, `VER-ROBUST-FUZZ`, `VER-COVERAGE-RESOLUTION`, `campaign` | `go` |
 | `VER-MUTATION-CHANGED` | Gremlins v0.6.0 |
 
 Install Gremlins the same way:
@@ -64,6 +64,18 @@ is a suite with zero cases. Generated files and files under `testdata/` are not 
 Coverage-guided fuzzing runs nightly in CI (60 s per target), not in
 `evaluate`. A fuzz worker reruns `TestMain` with the parent's environment, so a test package that
 narrows `PATH` in `TestMain` fails there with "terminated without fuzzing: EOF".
+
+## Campaigns
+
+`campaign` copies the whole repository to a temporary directory and works only there. Discovery builds
+one test binary per package with
+`go test -c -covermode=set -coverpkg=./...,<other module paths>/...`, and runs each candidate target
+in it once with `RAPID_SEED` from `HEAD`. The targets that reach the scope then run from binaries
+built without coverage (with `-fuzz` for `Fuzz*` targets), so compiling counts against the budget but
+not against a target's share. A package that does not build has its targets reported as not run.
+
+Fuzz targets share `go test -fuzz`'s generated corpus, in `$GOCACHE/fuzz`. SIGINT and SIGTERM stop
+the campaign and delete the copy.
 
 ## Coverage
 

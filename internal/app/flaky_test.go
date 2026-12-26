@@ -23,7 +23,7 @@ func flakyRepo(t *testing.T) (*core.Manifest, string) {
 	bin := t.TempDir()
 	script := `#!/bin/sh
 case "$1" in
-describe) printf '%s' '{"protocol":2,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}}' ;;
+describe) printf '%s' '{"protocol":3,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}}' ;;
 run) mkdir -p "$6"; cp ` + flakyJUnitSrc + ` "$6/junit.xml"
      printf '%s' '{"protocol":2,"evidence":[{"type":"test.junit","path":"junit.xml"}],"tool_versions":{"t":"1"},"pinned_by":{}}' ;;
 *) echo "assure-adapter-xx: unexpected $*" >&2; exit 1 ;;

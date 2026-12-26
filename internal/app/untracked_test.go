@@ -65,7 +65,7 @@ func writeToolsResponse(rt *rapid.T, resp string) []adapterproto.Tool {
 
 const untrackedPinAdapter = `#!/bin/sh
 case "$1" in
-describe) printf '%%s' '{"protocol":2,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"vitest","fast":true}}}' ;;
+describe) printf '%%s' '{"protocol":3,"languages":["xx"],"claims":["**/*.xx"],"patterns":{"test":["**/*_test.xx"]},"objectives":{"VER-TESTS-PASS":{"tool":"vitest","fast":true}}}' ;;
 run)
   out=""
   while [ $# -gt 0 ]; do [ "$1" = "--out" ] && out="$2"; shift; done

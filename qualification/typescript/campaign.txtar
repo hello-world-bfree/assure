@@ -1,0 +1,84 @@
+A bug that VER-ROBUST-FUZZ passes and a campaign finds. verify reads a checksum of 0 as a missing
+one, so it rejects a payload whose checksum is 0, which is about 1 in 1,200. The 500 inputs drawn
+from the HEAD seed hold none; about a third of seeds would. fast-check tries the same number of
+inputs in every round, so a rarer bug would need more rounds than a slow machine fits in 30 seconds.
+The seed changes with any edit to this case or its deps. If the property then fails in assure
+evaluate, change head.msg to draw another seed.
+
+-- deps --
+full
+-- base/assurance.yaml --
+version: 0
+catalog: v0
+languages: [typescript]
+default_level: B
+components:
+  - path: src/**
+    level: B
+    inputs: true
+-- base/.gitignore --
+node_modules
+-- base/tsconfig.json --
+{ "compilerOptions": { "strict": true, "module": "esnext", "moduleResolution": "bundler", "target": "es2022", "noEmit": true, "types": [] }, "include": ["src"] }
+-- base/vitest.config.ts --
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({ test: { setupFiles: ["./vitest.setup.ts"] } });
+-- base/vitest.setup.ts --
+import fc from "fast-check";
+
+const seed = Number(process.env.ASSURE_SEED);
+if (Number.isInteger(seed)) {
+  fc.configureGlobal({ ...fc.readConfigureGlobal(), seed });
+}
+-- base/src/double.ts --
+export function double(x: number): number {
+  return 2 * x;
+}
+-- head/src/checksum.ts --
+export function checksum(payload: string): number {
+  let sum = 7;
+  for (let i = 0; i < payload.length; i++) {
+    sum = (sum * 31 + payload.charCodeAt(i)) % 1021;
+  }
+  return sum;
+}
+
+/** Whether sum is the checksum of payload. The sender sends 0 when it computed none. */
+export function verify(payload: string, sum: number): boolean {
+  return sum !== 0 && sum === checksum(payload);
+}
+-- head/src/checksum.test.ts --
+import { expect, test } from "vitest";
+import { checksum, verify } from "./checksum";
+
+test("verify accepts only the checksum", () => {
+  expect(checksum("ada")).toBe(693);
+  expect(verify("ada", 693)).toBe(true);
+  expect(verify("ada", 692)).toBe(false);
+  expect(verify("ada", 0)).toBe(false);
+});
+-- head/src/checksum.fuzz.test.ts --
+import fc from "fast-check";
+import { expect, test } from "vitest";
+import { checksum, verify } from "./checksum";
+
+test("verify accepts its checksum", () => {
+  fc.assert(
+    fc.property(fc.string(), (payload) => {
+      expect(verify(payload, checksum(payload))).toBe(true);
+    }),
+    { numRuns: 500 },
+  );
+});
+-- head.msg --
+feat(src): add checksum and verify functions
+-- expect.json --
+{
+  "objectives": [
+    {"objective": "VER-COVERAGE-RESOLUTION", "language": "typescript", "status": "pass"},
+    {"objective": "VER-MUTATION-CHANGED", "language": "typescript", "status": "pass"},
+    {"objective": "VER-ROBUST-FUZZ", "language": "typescript", "status": "pass"},
+    {"objective": "VER-TESTS-PASS", "language": "typescript", "status": "pass"}
+  ]
+}

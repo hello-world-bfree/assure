@@ -102,7 +102,7 @@ func (f auditPlanFixture) install(t fataler, lang string, listed []string, respo
 		objs[i] = fmt.Sprintf(`"%s":{"tool":"t","fast":false}`, o)
 	}
 	ext := lang
-	describe := `{"protocol":2,"languages":["` + lang + `"],"claims":["**/*.` + ext + `"],"patterns":{"test":["**/*_test.` + ext + `"]},"objectives":{` + strings.Join(objs, ",") + `}}`
+	describe := `{"protocol":3,"languages":["` + lang + `"],"claims":["**/*.` + ext + `"],"patterns":{"test":["**/*_test.` + ext + `"]},"objectives":{` + strings.Join(objs, ",") + `}}`
 	script := `#!/bin/sh
 d='` + d + `'
 case "$1" in

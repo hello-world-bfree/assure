@@ -15,7 +15,7 @@ func environmentAdapter(t *testing.T, junit string) {
 	t.Helper()
 	bin := t.TempDir()
 	describe := func(lang string) string {
-		return `printf '%s' '{"protocol":2,"languages":["` + lang + `"],"claims":["**/*.` + lang + `"],"patterns":{"test":["**/*_test.` + lang + `"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}}'`
+		return `printf '%s' '{"protocol":3,"languages":["` + lang + `"],"claims":["**/*.` + lang + `"],"patterns":{"test":["**/*_test.` + lang + `"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}}'`
 	}
 	scripts := map[string]string{
 		"xx": `run) mkdir -p "$6"; printf '%s' '` + junit + `' > "$6/junit.xml"

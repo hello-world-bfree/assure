@@ -69,15 +69,6 @@ func ancestorFiles(top, ref, rel, dst string) (subdirs []string, err error) {
 	return subdirs, nil
 }
 
-func ancestors(top, unit string) []string {
-	var out []string
-	for dir := unit; dir != top && filepath.Dir(dir) != dir; {
-		dir = filepath.Dir(dir)
-		out = append(out, dir)
-	}
-	return out
-}
-
 // baseTree mirrors the git top-level under dst at ref: the unit's tree and each ancestor
 // directory's own files (a unit's tests may rely on a parent conftest.py or pyproject.toml).
 func baseTree(top, ref, unit, dst string) error {
@@ -86,7 +77,7 @@ func baseTree(top, ref, unit, dst string) error {
 		return err
 	}
 	commit := strings.TrimSpace(string(id))
-	dirs := ancestors(top, unit)
+	dirs := adapterkit.Ancestors(top, unit)
 	slices.Reverse(dirs)
 	for i, dir := range dirs {
 		subdirs, err := ancestorFiles(top, commit, adapterkit.RelSlash(top, dir), dst)
@@ -105,63 +96,8 @@ func baseTree(top, ref, unit, dst string) error {
 	return extractTree(top, commit, rel, filepath.Join(dst, rel))
 }
 
-func copyEntry(src, dst string) error {
-	info, err := os.Lstat(src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		link, err := os.Readlink(src)
-		if err != nil {
-			return err
-		}
-		return os.Symlink(link, dst)
-	}
-	if !info.Mode().IsRegular() {
-		return nil
-	}
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(dst, data, info.Mode().Perm())
-}
-
-// workTree mirrors the git top-level under dst with the current content of the unit's tracked and
-// untracked-not-ignored files and each ancestor directory's own such files.
 func workTree(top, unit, dst string) error {
-	listed, err := adapterkit.GitPaths(unit, "ls-files", "--cached", "--others", "--exclude-standard")
-	if err != nil {
-		return err
-	}
-	for _, l := range listed {
-		src := filepath.Join(unit, filepath.FromSlash(l))
-		if !adapterkit.Exists(src) {
-			continue
-		}
-		if err := copyEntry(src, filepath.Join(dst, adapterkit.RelSlash(top, unit), filepath.FromSlash(l))); err != nil {
-			return err
-		}
-	}
-	for _, dir := range ancestors(top, unit) {
-		listed, err := adapterkit.GitPaths(dir, "ls-files", "--cached", "--others", "--exclude-standard", "--", ".")
-		if err != nil {
-			return err
-		}
-		for _, l := range listed {
-			src := filepath.Join(dir, filepath.FromSlash(l))
-			if strings.Contains(l, "/") || !adapterkit.Exists(src) {
-				continue
-			}
-			if err := copyEntry(src, filepath.Join(dst, adapterkit.RelSlash(top, dir), l)); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return adapterkit.WorkTree(top, unit, dst)
 }
 
 func overlayTests(root, baseRoot string, tests []string) error {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"slices"
 	"strings"
 
@@ -115,4 +116,9 @@ func (s Scope) Contains(path string, line int) bool {
 		}
 	}
 	return false
+}
+
+// Beside reports whether a file is in the directory of a scoped one.
+func (s Scope) Beside(file string) bool {
+	return slices.ContainsFunc(s, func(e ScopeEntry) bool { return path.Dir(e.Path) == path.Dir(file) })
 }

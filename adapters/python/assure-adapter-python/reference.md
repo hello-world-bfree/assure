@@ -9,6 +9,7 @@ skill; this file covers only what is specific to Python.
 - [Properties with Hypothesis](#properties-with-hypothesis)
 - [Generators and assertions](#generators-and-assertions)
 - [Fuzz files (`VER-ROBUST-FUZZ`)](#fuzz-files-ver-robust-fuzz)
+- [Campaigns (`assure fuzz`)](#campaigns-assure-fuzz)
 - [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
 - [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
 
@@ -156,6 +157,29 @@ def test_decode_never_raises_unexpectedly(text):
   so the decorator is the regression test.
 - The name starts with `test_`, so `VER-TESTS-PASS` runs the file too.
 - A changed source file with no fuzz file reports zero fuzz cases.
+
+## Campaigns (`assure fuzz`)
+
+A campaign runs, with new random inputs, every Hypothesis property that executes a line in the scope:
+`@given` functions and methods, and the `TestCase` of a `RuleBasedStateMachine`. A property may be in
+any test file of the unit that pytest collects with the project's own options. Lines run in another
+process, or while a module is imported, do not count.
+
+Without `pytest-cov` and `coverage`, a campaign runs only the properties in the scoped files' fuzz
+files (see above).
+
+Properties run in a copy of the unit's tracked and untracked files. A test that needs an ignored file
+or the `.git` directory fails there and is reported as already failing.
+
+- **Rounds.** Each round is a new pytest process with a new seed and more examples than the last, up to
+  50,000. A property's own `@settings(max_examples=...)` wins, so it gets more rounds instead.
+- **Time limits.** Hypothesis's `deadline` and health checks are off unless the property sets them, and
+  `pytest-timeout` is off.
+- **Replay.** The example database is saved with the finding. It is empty for a property that sets
+  `database=None`, so the reproduce command may then pass.
+
+To turn a crasher into a regression test, add the counterexample's values to the property as an
+`@example`. For a state machine, write a test that makes the calls the counterexample lists.
 
 ## Mutation (`VER-MUTATION-CHANGED`)
 

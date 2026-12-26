@@ -312,3 +312,28 @@ func TestMarshalledScopeReadsBackThroughTheSchema(t *testing.T) {
 		}
 	})
 }
+
+// The directories include the root, parents and children of one another, and names that only share a
+// prefix.
+func TestBesideIsTheSameDirectoryOnly(t *testing.T) {
+	dirs := []string{"", "a/", "a/b/", "a/b/c/", "ab/", "b/"}
+	dir := rapid.SampledFrom(dirs)
+	name := rapid.SampledFrom([]string{"x.go", "y_test.go", "a", "b"})
+	rapid.Check(t, func(t *rapid.T) {
+		var s Scope
+		scoped := rapid.SliceOfN(dir, 0, 3).Draw(t, "scoped directories")
+		for _, d := range scoped {
+			e := ScopeEntry{Path: d + name.Draw(t, "scoped name")}
+			if rapid.Bool().Draw(t, "ranged") {
+				e.Ranges = [][2]int{lineRange().Draw(t, "range")}
+			}
+			s = append(s, e)
+		}
+		for _, d := range dirs {
+			file := d + name.Draw(t, "name")
+			if got, want := s.Beside(file), slices.Contains(scoped, d); got != want {
+				t.Fatalf("%v.Beside(%q) = %t, want %t: only a file in the directory of a scoped one is beside it, not one in a parent or a subdirectory", s.Paths(), file, got, want)
+			}
+		}
+	})
+}

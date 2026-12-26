@@ -66,7 +66,7 @@ model**, not their paperwork.
 
 In scope:
 
-- `assure` CLI: `audit`, `check`, `classify`, `context`, `evaluate`, `hook`, `init`, `reference`, `tools`
+- `assure` CLI: `audit`, `check`, `classify`, `context`, `evaluate`, `fuzz`, `hook`, `init`, `reference`, `tools`
 - Manifest, catalog, waiver, coverage-resolution, report, stop-state, and adapter-protocol schemas
 - Go adapter (v0), TypeScript adapter (v1 — the language-agnosticism test), Python adapter (v1,
   M6a), Lean adapter (v1, staged M7a–c)
@@ -261,6 +261,10 @@ from `ci/fuzz-nightly.sh`; a crasher fails that workflow and is uploaded as an a
 that writes a new failing input opens a `fuzz-crasher` issue, or comments on that target's open one,
 holding the input, the command that re-runs it, and the path to commit it under. The nightly result
 feeds no objective (it depends on wall-clock time).
+`assure fuzz` runs fuzz and property targets on demand with a new random seed for a fixed time. It
+runs the targets that execute a line in the scope, wherever they are, in a copy of the work tree. Its
+findings go to `<state dir>/fuzz/findings.json` and feed no objective either: its inputs are random
+on purpose.
 
 **Coverage resolution** — `coverage.resolution` evidence is LCOV with `FN` records.
 `.assure/coverage-resolutions.yaml` (human-only) holds `{path, function, resolution, rationale,
@@ -272,15 +276,17 @@ removable. "Verdict" is reserved for gate decisions (invariant 2).
 **Adapter protocol v0** — subprocess, JSON on stdin/stdout:
 
 ```
-assure-adapter-go describe            → {protocol:2, languages:["go"], claims:[..], patterns:{test:[..], generated:[..], fuzz_corpus:[..], config:[..]}, objectives:{<id>:{tool, fast?}}, reference?:"go"}
+assure-adapter-go describe            → {protocol:3, languages:["go"], claims:[..], patterns:{test:[..], generated:[..], fuzz_corpus:[..], config:[..]}, objectives:{<id>:{tool, fast?}}, reference?:"go", campaign?:true}
 assure-adapter-go classify  <paths>   → {protocol:0, files:[{path, language, role}]}
 assure-adapter-go run <objective> --changed-from <ref> --out <dir> → {protocol:2, evidence:[{type, path}], tool_versions:{...}, pinned_by:{...}, environment?:{message}}
+assure-adapter-go campaign --scope <file> --budget <duration> --seed <uint64> --out <dir> --crashers <dir> [--coverage-cache <dir>] → {protocol:0, targets:[{name, path, found_by, status, seconds, runs, inputs?, reason?}], crashers:[{target, path, counterexample, reproduce, reproduced, seed?, file?, note?}], tool_versions:{...}, pinned_by:{...}, environment?:{message}}
 assure-adapter-go tools --root <dir>  → {protocol:2, tools:[{name, version, pinned_by, install}], environment?:{message}}
 assure-adapter-go reference          → Markdown (the testing reference named by describe.reference)
 ```
 
 Every response except `reference` is an object carrying an integer `protocol`, and each
-message is versioned on its own: `classify` carries `0`; `describe`, `run`, and `tools` carry `2`.
+message is versioned on its own: `classify` and `campaign` carry `0`; `run` and `tools` carry `2`;
+`describe` carries `3`.
 `assure` and its adapters are installed from the same release; a mismatch is an error naming both
 numbers.
 `pinned_by` maps each resolved tool to where its version was pinned (a repo-relative pin file, or

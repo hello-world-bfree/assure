@@ -12,6 +12,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/hello-world-bfree/assure/internal/adapterkit"
 )
 
 //go:embed reference.md
@@ -24,11 +26,13 @@ type describe struct {
 	Patterns   map[string][]string `json:"patterns"`
 	Objectives map[string]any      `json:"objectives"`
 	Reference  string              `json:"reference"`
+	Campaign   bool                `json:"campaign,omitempty"`
 }
 
 var description = describe{
-	Protocol:  2,
+	Protocol:  3,
 	Reference: "go",
+	Campaign:  true,
 	Languages: []string{"go"},
 	Claims:    []string{"**/*.go"},
 	Patterns: map[string][]string{
@@ -61,7 +65,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: assure-adapter-go describe | reference | classify <path>... | run <objective> (--changed-from <ref> | --scope <file>) --out <dir> | tools --root <dir>")
+		_, _ = fmt.Fprintln(stderr, "usage: assure-adapter-go describe | reference | classify <path>... | run <objective> (--changed-from <ref> | --scope <file>) --out <dir> | campaign --scope <file> --budget <duration> --seed <n> --out <dir> --crashers <dir> [--coverage-cache <dir>] | tools --root <dir>")
 		return 2
 	}
 	var out any
@@ -83,6 +87,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out = map[string]any{"protocol": 0, "files": files}
 	case "run":
 		return runObjective(args[1:], stdout, stderr)
+	case "campaign":
+		return adapterkit.CampaignOp("assure-adapter-go", runCampaign, args[1:], stdout, stderr)
 	case "tools":
 		return toolsOp(args[1:], stdout, stderr)
 	case "reference":

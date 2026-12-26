@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hello-world-bfree/assure/internal/adapterkit"
 	"github.com/hello-world-bfree/assure/internal/core"
 )
 
@@ -25,6 +26,7 @@ type describe struct {
 	Patterns   map[string][]string `json:"patterns"`
 	Objectives map[string]any      `json:"objectives"`
 	Reference  string              `json:"reference"`
+	Campaign   bool                `json:"campaign,omitempty"`
 }
 
 var sourceExts = []string{"ts", "tsx", "mts", "cts"}
@@ -40,8 +42,9 @@ func globsFor(format string, exts []string) []string {
 var configExts = []string{"ts", "mts", "cts", "js", "mjs", "cjs"}
 
 var description = describe{
-	Protocol:  2,
+	Protocol:  3,
 	Reference: "typescript",
+	Campaign:  true,
 	Languages: []string{"typescript"},
 	Claims:    globsFor("**/*.%s", sourceExts),
 	Patterns: map[string][]string{
@@ -87,7 +90,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: assure-adapter-typescript describe | reference | classify <path>... | tools --root <dir> | run <objective> (--changed-from <ref> | --scope <file>) --out <dir>")
+		_, _ = fmt.Fprintln(stderr, "usage: assure-adapter-typescript describe | reference | classify <path>... | tools --root <dir> | run <objective> (--changed-from <ref> | --scope <file>) --out <dir> | campaign --scope <file> --budget <duration> --seed <n> --out <dir> --crashers <dir> [--coverage-cache <dir>]")
 		return 2
 	}
 	var out any
@@ -111,6 +114,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return toolsOp(args[1:], stdout, stderr)
 	case "run":
 		return runObjective(args[1:], stdout, stderr)
+	case "campaign":
+		return adapterkit.CampaignOp("assure-adapter-typescript", runCampaign, args[1:], stdout, stderr)
 	case "reference":
 		if _, err := stdout.Write(reference); err != nil {
 			_, _ = fmt.Fprintf(stderr, "assure-adapter-typescript: %v\n", err)

@@ -47,7 +47,7 @@ func newOperatorRepo(t *testing.T) operatorRepo {
 func (r operatorRepo) setDescribe(t fataler, id string, entry map[string]any) {
 	t.Helper()
 	data, err := json.Marshal(map[string]any{
-		"protocol": 2, "languages": []string{"xx"}, "claims": []string{"**/*.xx"},
+		"protocol": 3, "languages": []string{"xx"}, "claims": []string{"**/*.xx"},
 		"patterns": map[string]any{"test": []string{"**/*_test.xx"}}, "objectives": map[string]any{id: entry},
 	})
 	if err != nil {

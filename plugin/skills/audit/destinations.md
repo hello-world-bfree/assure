@@ -13,7 +13,8 @@ Take the first that exists:
    and tell the human, because a committed command would run for everyone who audits.
 2. `$HOME/.config/assure/audit.yaml`: the `audit.destination` key.
 3. Neither: a `file` destination at `documented.md` in the directory holding the findings file
-   (`.assure/state/audit/` under a manifest in the repository).
+   (`.assure/state/audit/`, or `.assure/state/fuzz/` for a campaign, under a manifest in the
+   repository).
 
 `audit.destination` is one map:
 
@@ -28,18 +29,21 @@ and send nothing.
 ## Send each documented finding
 
 Extract one finding at a time from the findings file, the path at the end of the
-`audit: ... in <path>` line of the `assure audit` output:
+`audit: ... in <path>` line of the `assure audit` output, or of the `fuzz: ... in <path>` line that
+ends the `assure fuzz` output:
 
 ```sh
 jq -c --arg id "$ID" '.findings[] | select(.id == $id)' "$FINDINGS"
 ```
 
-**file**: skip the finding when `grep -qF "## $ID " "$path"` succeeds; otherwise append it:
+**file**: with the destination file in `dest`, skip the finding when `grep -qF "## $ID " "$dest"` succeeds; otherwise append it:
 
 ```sh
-mkdir -p "$(dirname "$path")"
-jq -r '"## \(.id) \(.kind) \(.path)\(if .line then ":\(.line)" else "" end)\n\n- level: \(.level)\n- detail: \(.detail)\n"' >> "$path"
+mkdir -p "$(dirname "$dest")"
+jq -r '"## \(.id) \(.kind)\(if .path then " \(.path)" else "" end)\(if .line then ":\(.line)" else "" end)\n\n\(if .level then "- level: \(.level)\n" else "" end)\(if .target then "- target: \(.target)\n" else "" end)\(if .reproduce then "- reproduce: \(.reproduce)\n" else "" end)- detail: \(.detail)\n"' >> "$dest"
 ```
+
+A `crasher` has no `level`; its entry carries the `target` that failed and the `reproduce` command.
 
 **command**: run `lookup` with `ASSURE_FINDING_ID="$ID"`. Exit 0: skip, already held. Exit 1:
 pipe the finding JSON to `command`. Any other exit from `lookup`, or a non-zero exit from
@@ -61,7 +65,7 @@ audit:
     command: |
       f=$(cat)
       gh issue create \
-        --title "$(printf %s "$f" | jq -r '"audit: \(.kind) in \(.path)"')" \
+        --title "$(printf %s "$f" | jq -r '"audit: \(.kind) in \(.path // .language)"')" \
         --body "$(printf %s "$f" | jq -r '"```json\n\(.)\n```\n\nassure-finding: \(.id)"')"
     lookup: |
       n=$(gh issue list --state all --search "$ASSURE_FINDING_ID in:body" --json number --jq length) || exit 2
@@ -80,7 +84,7 @@ audit:
     command: |
       jq -Rs --arg team "$LINEAR_TEAM_ID" '. as $f | ($f | fromjson) as $x | {
           query: "mutation($i: IssueCreateInput!) { issueCreate(input: $i) { success } }",
-          variables: {i: {teamId: $team, title: "audit: \($x.kind) in \($x.path)",
+          variables: {i: {teamId: $team, title: "audit: \($x.kind) in \($x.path // $x.language)",
             description: "```json\n\($f)\n```\n\nassure-finding: \($x.id)"}}}' |
         curl -sf https://api.linear.app/graphql -H "Authorization: $LINEAR_API_KEY" \
           -H 'Content-Type: application/json' -d @- |

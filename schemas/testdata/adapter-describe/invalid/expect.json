@@ -1,5 +1,7 @@
 {
   "future-protocol.json": [{"location": "/protocol", "keyword": "const"}],
+  "protocol-2.json": [{"location": "/protocol", "keyword": "const"}],
+  "campaign-false.json": [{"location": "/campaign", "keyword": "const"}],
   "source-pattern-key.json": [{"location": "/patterns", "keyword": "additionalProperties"}],
   "missing-claims.json": [{"location": "", "keyword": "required"}],
   "empty-claims.json": [{"location": "/claims", "keyword": "minItems"}],

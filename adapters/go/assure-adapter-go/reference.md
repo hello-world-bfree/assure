@@ -7,6 +7,7 @@ file covers only what is specific to Go.
 - [Properties with `pgregory.net/rapid`](#properties-with-pgregorynetrapid)
 - [Generators and assertions](#generators-and-assertions)
 - [Native fuzz targets](#native-fuzz-targets)
+- [Campaigns (`assure fuzz`)](#campaigns-assure-fuzz)
 - [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
 - [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
 
@@ -105,13 +106,37 @@ func FuzzDecode(f *testing.F) {
 }
 ```
 
-- Seeds come from `f.Add` and from the committed corpus at `testdata/fuzz/FuzzDecode/`. Commit a
-  corpus file for every crasher you fix; that file is the regression test.
+- Seeds come from `f.Add` and from the committed corpus at `testdata/fuzz/FuzzDecode/`. For every
+  crasher you fix, commit its corpus file and add the same input with `f.Add`: fail-on-base runs only
+  functions the change added or edited, so it does not check a corpus file alone.
 - `evaluate` runs every target over its seeds with `go test -run '^Fuzz'`, without `-fuzz`. Coverage-
   guided fuzzing runs nightly in CI.
 - A fuzz worker reruns `TestMain` with the parent's environment. A `TestMain` that narrows `PATH`
   makes fuzzing fail with "terminated without fuzzing: EOF"; pass settings through environment
   variables instead.
+
+## Campaigns (`assure fuzz`)
+
+A campaign runs, with new random inputs, every target that executes a line in the scope:
+
+- each `Fuzz*` function;
+- each `Test*` function whose own body calls `rapid.Check` or `rapid.MakeCheck`. A property that
+  reaches rapid only through a helper is not found, so call `rapid.Check` in the test itself.
+
+A target may be in any package or module under the manifest root. Lines run in another process, such
+as a binary the test starts, do not count.
+
+Targets run in a copy of the repository's tracked and untracked files. A test that needs an ignored
+file, or the `.git` directory, fails there and is reported as already failing. So is every target
+that fails with its fixed seed, whatever lines it runs: a failing Go test records no coverage.
+
+To turn a crasher into a regression test:
+
+- **Fuzz target:** commit the saved corpus file as `testdata/fuzz/<Target>/<hash>`. The
+  reproduce command copies it there. Add the same input to the target with `f.Add`, so that
+  [fail-on-base](#fail-on-base-ver-fail-on-base) selects the target.
+- **rapid property:** do not commit the fail file. Write a `Test*` function that calls the code with
+  the drawn values in the counterexample and makes the property's assertion.
 
 ## Mutation (`VER-MUTATION-CHANGED`)
 

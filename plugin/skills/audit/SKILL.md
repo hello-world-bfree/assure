@@ -51,19 +51,26 @@ assure audit <scope>...
 
 ## 3. Walk the findings
 
-Read the findings file named by the `audit: ... in <path>` line of the `assure audit` output.
-Report the advisory `scores` (mutation score against the level's threshold) first, then present
-every finding, grouped by `path`, with its `kind`, `line`, `level`, and `detail`:
+Read the findings file named by the `audit: ... in <path>` line of the `assure audit` output. To
+walk the findings of a campaign, start at this step with the file named by the
+`fuzz: ... in <path>` line that ends the `assure fuzz` output.
+
+Report the advisory `scores` (mutation score against the level's threshold) first; a campaign has
+none. Then present every finding, grouped by `path`, with its `kind`, `line`, `level`, and
+`detail`, where it has them:
 
 - `surviving-mutant`: a change to the code no test noticed.
 - `uncovered`: lines no test runs.
 - `missing-fuzz`: a parser or input handler with no fuzz target.
-- `tests-failing`: the scoped tests are red, so audit skipped mutation for that language.
+- `tests-failing`: tests are red, so audit skipped mutation for that language, or a campaign did not
+  fuzz that target.
+- `crasher`: an input that makes a fuzz or property target fail. Only `assure fuzz` reports it. Show
+  its `target` and `reproduce` too.
 
 Offer three choices for each finding, or for a group the human treats as one:
 
 - **pass**: record nothing; the human accepts the weakness.
-- **act**: harden it (step 4).
+- **act**: harden it, or hand a bug to `/assure:bugfix` (step 4).
 - **document**: send it to the configured destination (step 5).
 
 The step is done when every finding has a choice.
@@ -79,8 +86,12 @@ wrong, the finding is a **bug**, not a weakness. So is a `tests-failing` finding
 real. Stop hardening that finding and tell the human to run `/assure:bugfix` with the
 failing test or input.
 
-Re-run `assure audit` on the acted-on findings' files or ranges. The step is done when those
-findings are gone from `findings.json`, or the human chose another disposition for the rest.
+A `crasher` is already a bug. Do not send it to the verifier from here: tell the human to run
+`/assure:bugfix <finding id>`.
+
+Re-run `assure audit` on the hardened findings' files or ranges. The step is done when those
+findings are gone from `findings.json`, or the human chose another disposition for the rest, and
+every bug has been handed to the human with its `/assure:bugfix` command.
 
 ## 5. Document
 

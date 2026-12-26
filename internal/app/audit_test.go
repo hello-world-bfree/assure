@@ -20,7 +20,7 @@ import (
 const auditAdapterScript = `#!/bin/sh
 d='DIR'
 case "$1" in
-describe) printf '%s' '{"protocol":2,"languages":["LANG"],"claims":["**/*.LANG"],"patterns":{"test":["**/*_test.LANG"]},"objectives":{OBJS}}' ;;
+describe) printf '%s' '{"protocol":3,"languages":["LANG"],"claims":["**/*.LANG"],"patterns":{"test":["**/*_test.LANG"]},"objectives":{OBJS}}' ;;
 run)
   printf 'start %s\n' "$*" >> "$d/log"
   obj=$2

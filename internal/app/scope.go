@@ -257,3 +257,39 @@ func mergeRanges(rs [][2]int) [][2]int {
 	}
 	return out
 }
+
+// ChangedScope is the lines added or changed since ref in the files the manifest classifies as
+// source or test. It is empty when there are none.
+func ChangedScope(m *core.Manifest, ref string) ([]ScopeFile, error) {
+	commit, err := revParse(m.RepoRoot, ref)
+	if err != nil {
+		return nil, &UsageError{Arg: ref, Reason: err.Error()}
+	}
+	added, err := AddedLines(m.RepoRoot, commit)
+	if err != nil {
+		return nil, err
+	}
+	changed := map[string]bool{}
+	for p, lines := range added {
+		if len(lines) > 0 {
+			changed[p] = true
+		}
+	}
+	claims, err := classifyScope(m, changed)
+	if err != nil {
+		return nil, err
+	}
+	var out []ScopeFile
+	for p, f := range claims {
+		if f.Role != "source" && f.Role != "test" {
+			continue
+		}
+		ranges := make([][2]int, len(added[p]))
+		for i, l := range added[p] {
+			ranges[i] = [2]int{l, l}
+		}
+		out = append(out, ScopeFile{Path: p, Lang: f.Language, Role: f.Role, Ranges: mergeRanges(ranges)})
+	}
+	slices.SortFunc(out, func(a, b ScopeFile) int { return strings.Compare(a.Path, b.Path) })
+	return out, nil
+}

@@ -97,51 +97,49 @@ func record(m map[string]string, k, v string) {
 	}
 }
 
-func execute(fn runner, ra adapterkit.RunArgs) (runResponse, error) {
-	obj, out := ra.Objective, ra.Out
+// newRunContext selects the units ra covers and resolves the tools of each. env is the reason the
+// environment cannot run them.
+func newRunContext(ra adapterkit.RunArgs, tools []string) (c runContext, resp runResponse, env string, err error) {
 	wd, err := os.Getwd()
 	if err != nil {
-		return runResponse{}, err
+		return c, resp, "", err
 	}
-	c := runContext{root: realPath(wd), ref: ra.ChangedFrom, scope: ra.Scope, out: out, units: map[string]unitEnv{}}
+	c = runContext{root: realPath(wd), ref: ra.ChangedFrom, scope: ra.Scope, out: ra.Out, units: map[string]unitEnv{}}
 	top, err := adapterkit.ToolOutput(c.root, "git", "rev-parse", "--show-toplevel")
 	if err != nil {
-		return runResponse{}, err
+		return c, resp, "", err
 	}
 	c.top = realPath(top)
 	paths, err := selectedPaths(c.root, ra)
 	if err != nil {
-		return runResponse{}, err
+		return c, resp, "", err
 	}
-	sel, msg, err := selectUnits(c.root, c.top, paths)
-	if err != nil {
-		return runResponse{}, err
+	if c.sel, env, err = selectUnits(c.root, c.top, paths); err != nil || env != "" {
+		return c, resp, env, err
 	}
-	if msg != "" {
-		return environmentResponse(msg), nil
-	}
-	if len(sel) == 0 {
+	if len(c.sel) == 0 {
 		unit, msg, err := defaultUnit(c.root, c.top)
-		if err != nil {
-			return runResponse{}, err
+		if err != nil || msg != "" {
+			return c, resp, msg, err
 		}
-		if msg != "" {
-			return environmentResponse(msg), nil
-		}
-		sel[unit] = []string{}
+		c.sel[unit] = []string{}
 	}
-	c.sel = sel
-	resp, env, err := c.resolveUnits(obj)
+	if resp, env, err = c.resolveUnits(tools); err != nil || env != "" {
+		return c, resp, env, err
+	}
+	c.seed, err = assureSeed(c.root)
+	return c, resp, "", err
+}
+
+func execute(fn runner, ra adapterkit.RunArgs) (runResponse, error) {
+	c, resp, env, err := newRunContext(ra, objectiveTools[ra.Objective])
 	if err != nil {
 		return runResponse{}, err
 	}
 	if env != "" {
 		return environmentResponse(env), nil
 	}
-	if c.seed, err = assureSeed(c.root); err != nil {
-		return runResponse{}, err
-	}
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	if err := os.MkdirAll(c.out, 0o755); err != nil {
 		return runResponse{}, err
 	}
 	resp.Evidence, env, err = fn(c)
@@ -178,14 +176,14 @@ func defaultUnit(root, top string) (string, string, error) {
 	return filepath.Dir(filepath.Join(root, filepath.FromSlash(listed[0]))), "", nil
 }
 
-func (c *runContext) resolveUnits(obj string) (runResponse, string, error) {
+func (c *runContext) resolveUnits(tools []string) (runResponse, string, error) {
 	resp := runResponse{Protocol: 2, ToolVersions: map[string]string{}, PinnedBy: map[string]string{}}
 	for _, unit := range slices.Sorted(maps.Keys(c.sel)) {
 		env, msg, err := resolveEnvironment(c.top, unit)
 		if err != nil || msg != "" {
 			return runResponse{}, msg, err
 		}
-		rs, msg, err := resolveTools(c.top, env, objectiveTools[obj])
+		rs, msg, err := resolveTools(c.top, env, tools)
 		if err != nil || msg != "" {
 			return runResponse{}, msg, err
 		}
