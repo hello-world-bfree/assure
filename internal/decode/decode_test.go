@@ -174,6 +174,27 @@ func TestUnquotedDateDecodesAsItsText(t *testing.T) {
 	}
 }
 
+func TestMergeIndicatorAsAValueDecodesAsItsText(t *testing.T) {
+	cases := []struct {
+		src  string
+		want any
+	}{
+		{"_: <<\n", map[string]any{"_": "<<"}},
+		{"- <<\n", []any{"<<"}},
+		{"<<\n", "<<"},
+	}
+	for _, c := range cases {
+		doc, err := YAML([]byte(c.src))
+		if err != nil {
+			t.Errorf("decode %q: %v", c.src, err)
+			continue
+		}
+		if !reflect.DeepEqual(doc.Value, c.want) {
+			t.Errorf("decode %q: got %#v, want %#v", c.src, doc.Value, c.want)
+		}
+	}
+}
+
 func TestLargeIntegerStaysExact(t *testing.T) {
 	doc, err := YAML([]byte("n: 99999999999999999999\nh: 0x1F\n"))
 	if err != nil {

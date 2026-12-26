@@ -121,6 +121,10 @@ func (w *walker) mapping(n *yaml.Node, ptr string) (any, error) {
 var decimalInt = regexp.MustCompile(`^[-+]?[0-9]+$`)
 
 func scalar(n *yaml.Node) (any, error) {
+	// yaml.v3 tags a plain << as !!merge in value position too, where it is ordinary text.
+	if n.ShortTag() == "!!merge" && n.Value == "<<" {
+		return n.Value, nil
+	}
 	switch n.ShortTag() {
 	case "!!str", "!!timestamp":
 		return n.Value, nil
