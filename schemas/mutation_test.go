@@ -4,11 +4,17 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
+	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/hello-world-bfree/assure/internal/decode"
 )
 
 var constraintKeywords = []string{
@@ -92,15 +98,98 @@ func mutate(src []byte, s site) []byte {
 	return out
 }
 
-func killed(v validator) bool {
+// probe is a generated document, or one corruption of it, decoded once for all mutants: decoding every
+// document again for each mutant took most of this test's time.
+type probe struct {
+	doc  decode.Doc
+	desc string
+	want *string // where a violation must be; nil when the document is valid
+}
+
+func (p probe) missed(sch *jsonschema.Schema) bool {
+	vs := violations(sch, p.doc, 0)
+	if p.want == nil {
+		return len(vs) > 0
+	}
+	return !caughtAt(vs, *p.want)
+}
+
+func probesOf(t *testing.T, k Kind, s sample) []probe {
+	t.Helper()
+	parse := decode.JSON
+	if kinds[k].syntax == yamlDoc {
+		parse = decode.YAML
+	}
+	doc, err := parse(serialize(s.doc))
+	if err != nil {
+		t.Fatalf("%s: generated valid document does not decode: %v", k, err)
+	}
+	out := []probe{{doc: doc, desc: "valid document"}}
+	for _, c := range s.cs {
+		doc, err := parse(serialize(apply(s.doc, c)))
+		if err != nil && c.want == "" {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: corruption %q does not decode: %v", k, c.desc, err)
+		}
+		out = append(out, probe{doc: doc, desc: c.desc, want: &c.want})
+	}
+	return out
+}
+
+func generatedProbes(t *testing.T) map[Kind][]probe {
+	t.Helper()
+	v, err := compiled()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[Kind][]probe{}
+	for k, gen := range generators {
+		for seed := range 8 {
+			out[k] = append(out[k], probesOf(t, k, gen.Example(seed))...)
+		}
+		for _, p := range out[k] {
+			if p.missed(v[k]) {
+				t.Fatalf("%s: %s: the unchanged schema already fails this probe, so it would kill every mutant", k, p.desc)
+			}
+		}
+	}
+	return out
+}
+
+var fileRef = regexp.MustCompile(`"\$ref":\s*"([^"#]+)`)
+
+// kindsReaching lists the kinds whose schema is in file or refers to it, directly or not. Changing
+// file cannot change what any other kind accepts.
+func kindsReaching(srcs map[string][]byte, file string) map[Kind]bool {
+	reaching := map[string]bool{file: true}
+	for grown := true; grown; {
+		grown = false
+		for name, data := range srcs {
+			for _, m := range fileRef.FindAllSubmatch(data, -1) {
+				if reaching[string(m[1])] && !reaching[name] {
+					reaching[name], grown = true, true
+				}
+			}
+		}
+	}
+	out := map[Kind]bool{}
+	for k, spec := range kinds {
+		if reaching[path.Base(spec.url)] {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+func killed(v validator, probes map[Kind][]probe, reaching map[Kind]bool) bool {
 	if len(checkFixtures(os.DirFS("testdata"), v)) > 0 {
 		return true
 	}
-	for k, gen := range generators {
-		for seed := range 8 {
-			if len(checkSample(v, k, gen.Example(seed))) > 0 {
-				return true
-			}
+	for k := range reaching {
+		if slices.ContainsFunc(probes[k], func(p probe) bool { return p.missed(v[k]) }) {
+			return true
 		}
 	}
 	return false
@@ -129,6 +218,7 @@ func TestEveryConstraintIsLoadBearing(t *testing.T) {
 	if len(sites) < 50 {
 		t.Fatalf("found only %d constraint sites; the walker is missing schema structure", len(sites))
 	}
+	probes := generatedProbes(t)
 	for _, s := range sites {
 		mutant := make(map[string][]byte, len(srcs))
 		maps.Copy(mutant, srcs)
@@ -138,7 +228,7 @@ func TestEveryConstraintIsLoadBearing(t *testing.T) {
 			t.Errorf("mutant %s does not compile: %v", s, err)
 			continue
 		}
-		survived := !killed(v)
+		survived := !killed(v, probes, kindsReaching(srcs, s.file))
 		reason, equivalent := equivalentMutants[s.String()]
 		switch {
 		case survived && !equivalent:

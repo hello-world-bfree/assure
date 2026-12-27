@@ -432,11 +432,6 @@ func FuzzCrash(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) { core.Width(b) })
 }
 
-func FuzzGuided(f *testing.F) {
-	f.Add([]byte("000"))
-	f.Fuzz(func(t *testing.T, b []byte) { core.Magic(b) })
-}
-
 func TestCrash(t *testing.T) { rapid.Check(t, func(t *rapid.T) { rare(t) }) }
 
 func TestSeedOnly(t *testing.T) {
@@ -497,6 +492,22 @@ func TestThroughHelper(t *testing.T) { throughHelper(t) }
 func throughHelper(t *testing.T) { rapid.Check(t, func(t *rapid.T) { core.Rare(1) }) }
 `
 
+// guidedSrc is the last file by name, so its target gets all the time the others leave. On a slow machine an
+// equal share was too short for the fuzzer to find three bytes one after another.
+const guidedSrc = `package sys
+
+import (
+	"testing"
+
+	"example.com/app/core"
+)
+
+func FuzzGuided(f *testing.F) {
+	f.Add([]byte("000"))
+	f.Fuzz(func(t *testing.T, b []byte) { core.Magic(b) })
+}
+`
+
 const excludedSrc = `//go:build neverset
 
 package sys
@@ -515,7 +526,7 @@ func FuzzBroken(f *testing.F) { undefinedHelper(f) }
 
 // systemModules has its manifest root, unit, below the git top-level, and two modules below that. One of those
 // uses a third that lies outside the manifest root.
-// The bug FuzzCrash finds and the test file holding the other targets are not committed.
+// The bug FuzzCrash finds and the files holding the other targets are not committed.
 func systemModules(t *testing.T) string {
 	t.Helper()
 	mod, sum := rapidMod(t, "example.com/app", "\nrequire (\n\texample.com/calc v0.0.0\n\texample.com/shared v0.0.0\n)\n\nreplace (\n\texample.com/calc => ../calc\n\texample.com/shared => ../../shared\n)\n")
@@ -536,14 +547,15 @@ func systemModules(t *testing.T) string {
 		"unit/app/broken/broken_test.go":             brokenSrc,
 	})
 	writeFiles(t, top, map[string]string{
-		"unit/app/core/core.go":      strings.Replace(coreSrc, "func Width(b []byte) int { return len(b) }\n", widthBug, 1),
-		"unit/app/sys/crash_test.go": crashingSrc,
-		"unit/app/sys/data.ignored":  "x\n",
+		"unit/app/core/core.go":       strings.Replace(coreSrc, "func Width(b []byte) int { return len(b) }\n", widthBug, 1),
+		"unit/app/sys/crash_test.go":  crashingSrc,
+		"unit/app/sys/guided_test.go": guidedSrc,
+		"unit/app/sys/data.ignored":   "x\n",
 	})
 	return filepath.Join(top, "unit")
 }
 
-const passingFile, crashingFile = "app/sys/a_test.go", "app/sys/crash_test.go"
+const passingFile, crashingFile, guidedFile = "app/sys/a_test.go", "app/sys/crash_test.go", "app/sys/guided_test.go"
 
 func TestCampaign(t *testing.T) {
 	t.Parallel()
@@ -672,7 +684,11 @@ func checkCrashers(t *testing.T, got campaignResult) {
 		t.Fatalf("crashers for %v", names)
 	}
 	for name, c := range got.crashers {
-		if c.Path != crashingFile || c.Reproduced != (name != "TestFlaky") {
+		file := crashingFile
+		if name == "FuzzGuided" {
+			file = guidedFile
+		}
+		if c.Path != file || c.Reproduced != (name != "TestFlaky") {
 			t.Errorf("%s in %s: reproduced %v; only TestFlaky passes when its input is replayed", name, c.Path, c.Reproduced)
 		}
 		if !strings.Contains(c.Reproduce, "go -C app test ") {

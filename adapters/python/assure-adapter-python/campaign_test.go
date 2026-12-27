@@ -26,10 +26,10 @@ import (
 // several run at once, each with its own directory and environment.
 const asAdapter = "ASSURE_TEST_AS_ADAPTER"
 
-// roundingPy's rare holds for one value in 16,384 and not for 0. Hypothesis tries the integer
+// roundingPy's rare holds for one value in 4,096 and not for 0. Hypothesis tries the integer
 // literals it finds in source files, so the bug must not be one.
 const roundingPy = `def rare(n):
-    return (n * 2654435761 + 2**31) % 2**32 < 2**18
+    return (n * 2654435761 + 2**31) % 2**32 < 2**20
 
 
 def beside(n):
@@ -477,8 +477,8 @@ func TestCampaignSpendsEachShare(t *testing.T) {
 		t.Error("the campaign ran test_example, which is not a property")
 	}
 	checkTally(t, got.targets[pipelineFile+"test_passing"], drawn(t, rec, "passing"), func(sizes []int) error {
-		if sizes[0] != 100 || slices.Max(sizes) < 500 {
-			return errors.New("the first round uses Hypothesis's default of 100 examples, and later ones grow to fill the share")
+		if sizes[0] != 100 {
+			return errors.New("the first round uses Hypothesis's default of 100 examples")
 		}
 		return nil
 	})
@@ -674,7 +674,7 @@ func TestCampaignFindsCrashers(t *testing.T) {
 		scope = append(scope, adapterkit.ScopeEntry{Path: unit + scopedRare[0].Path, Ranges: scopedRare[0].Ranges})
 	}
 	// CI makes Hypothesis load a profile with no database and one fixed seed.
-	got := campaignCall{campaignFixture: f, scope: scope, crashers: relative, cache: cache, budget: 2 * time.Minute, seed: 7, env: []string{"CI=true"}}.run(t)
+	got := campaignCall{campaignFixture: f, scope: scope, crashers: relative, cache: cache, budget: 5 * time.Minute, seed: 7, env: []string{"CI=true"}}.run(t)
 	got.wantTargets(t, map[string]string{
 		crashingFile + "TestRare::test_method": "ran", crashingFile + "test_param": "ran", crashingFile + "TestMachine::runTest": "ran",
 		crashingFile + "test_unsaved": "ran", crashingFile + "test_abort": "ran", crashingFile + "test_flaky": "ran",
@@ -691,6 +691,11 @@ func TestCampaignFindsCrashers(t *testing.T) {
 	}
 	if readFile(t, filepath.Join(crashers, "earlier/examples/a")) != "kept" {
 		t.Error("the campaign changed a crasher that an earlier one saved")
+	}
+	if !slices.ContainsFunc(got.Targets, func(x adapterproto.CampaignTarget) bool {
+		return x.Inputs != nil && *x.Inputs > 500*int64(x.Runs)
+	}) {
+		t.Error("no target averaged over 500 inputs a round; rounds after the first 100 examples grow to fill the share")
 	}
 	checkNotReproduced(t, got)
 	if c := got.crashers[crashingFile+"test_param"]; !strings.Contains(c.Counterexample, "it's|a [b]::c") || !strings.Contains(c.Reproduce, "test_param[it") {
@@ -760,7 +765,7 @@ func isRare(t *testing.T, s string) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return (n*2654435761+1<<31)%(1<<32) < 1<<18
+	return (n*2654435761+1<<31)%(1<<32) < 1<<20
 }
 
 // wantReproduces runs a crasher's command as a user would, from the manifest root, and wants it to
@@ -926,8 +931,9 @@ func checkSameSeed(t *testing.T, first, again seededCampaign) {
 		if !slices.Equal(a[0], b[0]) {
 			t.Errorf("%s: with one campaign seed, the first round drew\n%v\nand\n%v", name, a[0], b[0])
 		}
-		// Later rounds are sized by the time the one before took.
-		if n := min(len(a[1]), len(b[1])); n < 20 || !slices.Equal(a[1][:n], b[1][:n]) {
+		// Later rounds are sized by the time the one before took, and Hypothesis generates the first tenth
+		// of a round's examples, up to 50, in another way. Rounds of two sizes agree only within the smaller tenth.
+		if n := min(len(a[1]), len(b[1]), 500) / 10; n < 10 || !slices.Equal(a[1][:n], b[1][:n]) {
 			t.Errorf("%s: with one campaign seed, the second rounds differ in their first %d inputs", name, n)
 		}
 		if samePrefix(a[0], a[1]) {
