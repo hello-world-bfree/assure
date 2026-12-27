@@ -108,12 +108,13 @@ var toolGen = rapid.Custom(func(rt *rapid.T) Tool {
 })
 
 func firstDuplicate(tools []Tool) string {
-	seen := map[string]bool{}
+	seen := map[[2]string]bool{}
 	for _, tool := range tools {
-		if seen[tool.Name] {
-			return tool.Name
+		pin := [2]string{tool.Name, tool.PinnedBy}
+		if seen[pin] {
+			return fmt.Sprintf("duplicate tool %q pinned by %s", tool.Name, tool.PinnedBy)
 		}
-		seen[tool.Name] = true
+		seen[pin] = true
 	}
 	return ""
 }
@@ -137,7 +138,7 @@ func writeResponse(rt *rapid.T, resp string, body map[string]any) []byte {
 	return data
 }
 
-func TestRunToolsKeepsOrderAndRejectsDuplicateNames(t *testing.T) {
+func TestRunToolsKeepsOrderAndRejectsDuplicatePins(t *testing.T) {
 	resp := respondingAdapter(t, `[ "$1 $2 $3" = "tools --root $PWD" ] || { echo "args: $*" >&2; exit 1; }`)
 	dir := t.TempDir()
 	rapid.Check(t, func(rt *rapid.T) {
@@ -157,8 +158,8 @@ func TestRunToolsKeepsOrderAndRejectsDuplicateNames(t *testing.T) {
 		got, err := RunTools(dir, "go")
 		switch {
 		case dup != "":
-			if err == nil || !strings.Contains(err.Error(), "assure-adapter-go tools") || !strings.Contains(err.Error(), fmt.Sprintf("duplicate tool name %q", dup)) {
-				rt.Fatalf("a duplicate %q would print two install lines for one tool; got %v", dup, err)
+			if err == nil || !strings.Contains(err.Error(), "assure-adapter-go tools") || !strings.Contains(err.Error(), dup) {
+				rt.Fatalf("%s: one pin gives a tool one install line; got %v", dup, err)
 			}
 		case err != nil:
 			rt.Fatalf("valid response rejected: %v", err)

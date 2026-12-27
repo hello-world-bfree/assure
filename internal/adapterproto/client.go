@@ -325,12 +325,14 @@ func RunTools(dir, lang string) (Tools, error) {
 	if err := conform(name, "tools", schemas.AdapterTools, raw, &t); err != nil {
 		return Tools{}, err
 	}
-	seen := map[string]bool{}
+	type pin struct{ name, by string }
+	seen := map[pin]bool{}
 	for _, tool := range t.Tools {
-		if seen[tool.Name] {
-			return Tools{}, &Error{Adapter: name, Sub: "tools", Err: fmt.Errorf("response violates the protocol: /tools: duplicate tool name %q", tool.Name)}
+		p := pin{tool.Name, tool.PinnedBy}
+		if seen[p] {
+			return Tools{}, &Error{Adapter: name, Sub: "tools", Err: fmt.Errorf("response violates the protocol: /tools: duplicate tool %q pinned by %s", tool.Name, tool.PinnedBy)}
 		}
-		seen[tool.Name] = true
+		seen[p] = true
 	}
 	return t, nil
 }

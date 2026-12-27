@@ -25,6 +25,10 @@ npx vitest related --run --passWithNoTests --sequence.shuffle <changed files>
 Run the same flags locally before stopping. A test that passes only in one order fails here. A test
 file that fails to load (an import or syntax error) counts as an erroring test, not as no tests.
 
+When the manifest's directory has no `package.json` in it or above it, `assure tools` lists every unit below
+it, and each install line runs in the directory of that unit's lockfile. A unit with no lockfile is left out
+when another has one, and so is a unit inside a listed one.
+
 ## Seeding fast-check from `ASSURE_SEED`
 
 The adapter sets `ASSURE_SEED` from the `HEAD` commit for coverage, fuzz, mutation, and fail-on-base.

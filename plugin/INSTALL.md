@@ -15,6 +15,9 @@ Install the tools the adapters run at the versions your repository pins (`assure
 assure tools --install-script | sh
 ```
 
+Run it from the directory that holds `assurance.yaml`, or from the top of the clone for a user-level
+manifest. It installs the tools of projects in subdirectories too, such as `agent/` and `web/`.
+
 Then add this repository as a marketplace and install the plugin:
 
 ```

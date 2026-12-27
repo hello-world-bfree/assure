@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -269,38 +270,68 @@ func listTools(root string) (toolsResponse, error) {
 		return toolsResponse{}, err
 	}
 	top = realPath(top)
-	unit, ok := unitOf(top, root)
-	if !ok {
-		return toolsEnvironment(fmt.Sprintf("%s has no package.json in it or any parent up to the git top-level; assure-adapter-typescript needs one to find its unit", adapterkit.RelSlash(top, root))), nil
-	}
-	if msg := refusal(top, unit); msg != "" {
-		return toolsEnvironment(msg), nil
-	}
-	lock, err := findLockfile(top, unit)
+	units, err := toolUnits(top, root)
 	if err != nil {
 		return toolsResponse{}, err
 	}
-	if lock.problem == "" && lock.dir != root {
-		return toolsEnvironment(fmt.Sprintf("the lockfile is %s, outside %s; run assure tools from %s so its install line runs where the lockfile is", lock.rel, adapterkit.RelSlash(top, root), adapterkit.RelSlash(top, lock.dir))), nil
+	if len(units) == 0 {
+		return toolsEnvironment(fmt.Sprintf("%s has no package.json in it, in any parent up to the git top-level, or in any directory below it; assure-adapter-typescript needs one to find its unit", adapterkit.RelSlash(top, root))), nil
 	}
-	resp := toolsResponse{Protocol: 2, Tools: []toolEntry{}}
+	tools := []toolEntry{}
 	var problems []string
+	for _, unit := range units {
+		found, bad, err := unitTools(top, root, unit)
+		if err != nil {
+			return toolsResponse{}, err
+		}
+		problems = append(problems, bad...)
+		tools = append(tools, found...)
+	}
+	if len(problems) > 0 {
+		return toolsEnvironment(strings.Join(slices.Compact(problems), "\n")), nil
+	}
+	return toolsResponse{Protocol: 2, Tools: sortedTools(tools)}, nil
+}
+
+func toolUnits(top, root string) ([]string, error) {
+	if unit, ok := unitOf(top, root); ok {
+		return []string{unit}, nil
+	}
+	return adapterkit.UnitsBelow(top, root, "package.json", lockfileNames...)
+}
+
+// sortedTools drops the repeats from units that share a lockfile: assure rejects a tool listed twice for one pin.
+func sortedTools(tools []toolEntry) []toolEntry {
+	byPin := func(a, b toolEntry) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.PinnedBy, b.PinnedBy))
+	}
+	slices.SortStableFunc(tools, byPin)
+	return slices.CompactFunc(tools, func(a, b toolEntry) bool { return byPin(a, b) == 0 })
+}
+
+func unitTools(top, root, unit string) (tools []toolEntry, problems []string, err error) {
+	if msg := refusal(top, unit); msg != "" {
+		return nil, []string{msg}, nil
+	}
+	lock, err := findLockfile(top, unit)
+	if err != nil {
+		return nil, nil, err
+	}
+	if lock.problem == "" && !adapterkit.Within(root, lock.dir) {
+		return nil, []string{fmt.Sprintf("the lockfile is %s, outside %s; run assure tools from %s so its install line runs where the lockfile is", lock.rel, adapterkit.RelSlash(top, root), adapterkit.RelSlash(top, lock.dir))}, nil
+	}
 	for _, t := range tsTools {
 		r, res, problem := resolveTool(top, unit, lock, t)
 		switch res {
 		case toolResolved:
-			resp.Tools = append(resp.Tools, toolEntry{Name: r.name, Version: r.version, PinnedBy: r.pinnedBy, Install: r.install, untracked: r.untracked})
+			tools = append(tools, toolEntry{Name: r.name, Version: r.version, PinnedBy: r.pinnedBy, Install: adapterkit.InstallIn(root, lock.dir, r.install), untracked: r.untracked})
 		case toolNotInstalled:
-			resp.Tools = append(resp.Tools, toolEntry{Name: t.name, PinnedBy: lock.rel, Install: lock.install, untracked: lock.untracked})
+			tools = append(tools, toolEntry{Name: t.name, PinnedBy: lock.rel, Install: adapterkit.InstallIn(root, lock.dir, lock.install), untracked: lock.untracked})
 		case toolFailed:
 			problems = append(problems, problem)
 		}
 	}
-	if len(problems) > 0 {
-		return toolsEnvironment(strings.Join(problems, "\n")), nil
-	}
-	slices.SortFunc(resp.Tools, func(a, b toolEntry) int { return strings.Compare(a.Name, b.Name) })
-	return resp, nil
+	return tools, problems, nil
 }
 
 func toolsOp(args []string, stdout, stderr io.Writer) int {

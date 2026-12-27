@@ -286,6 +286,9 @@ numbers.
 carries no evidence, and the objective fails outside the agent's reach. `tools` lists the resolved
 version of every tool the adapter's objectives use, with one shell line installing it; `assure
 tools --install-script` concatenates those lines so a developer and CI install the same versions.
+When the root has no project of its own, the adapter lists the projects below it, so a tool can appear once
+per lockfile: `name` and `pinned_by` together are unique. An install line runs from the root and changes
+into the project's directory itself.
 An adapter resolves its tools from the repository's own tracked pin files first, then from its
 compiled defaults, accepts only exact versions inside the range its parsers were built against, and
 fails closed when the binary on `PATH` reports a different version. Whether a lockfile counts as a

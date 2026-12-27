@@ -361,29 +361,67 @@ func listTools(root string) (toolsResponse, error) {
 		return toolsResponse{}, err
 	}
 	top = realPath(top)
-	unit, ok := unitOf(top, root)
-	if !ok {
-		return toolsEnvironment(fmt.Sprintf("%s has no pyproject.toml in it or any parent up to the git top-level; assure-adapter-python needs one to find its unit", adapterkit.RelSlash(top, root))), nil
-	}
-	lock, err := findLockfile(top, unit)
+	units, err := toolUnits(top, root)
 	if err != nil {
 		return toolsResponse{}, err
 	}
-	if lock.problem != "" {
-		return toolsEnvironment(lock.problem), nil
+	if len(units) == 0 {
+		return toolsEnvironment(fmt.Sprintf("%s has no pyproject.toml in it, in any parent up to the git top-level, or in any directory below it; assure-adapter-python needs one to find its unit", adapterkit.RelSlash(top, root))), nil
 	}
-	if lock.dir != root {
-		return toolsEnvironment(fmt.Sprintf("the lockfile is %s, outside %s; run assure tools from %s so its install line runs where the lockfile is", lock.rel, adapterkit.RelSlash(top, root), adapterkit.RelSlash(top, lock.dir))), nil
+	tools := []toolEntry{}
+	var problems []string
+	for _, unit := range units {
+		found, bad, err := unitTools(top, root, unit)
+		if err != nil {
+			return toolsResponse{}, err
+		}
+		problems = append(problems, bad...)
+		tools = append(tools, found...)
+	}
+	if len(problems) > 0 {
+		return toolsEnvironment(strings.Join(slices.Compact(problems), "\n")), nil
+	}
+	return toolsResponse{Protocol: 2, Tools: sortedTools(tools)}, nil
+}
+
+func toolUnits(top, root string) ([]string, error) {
+	if unit, ok := unitOf(top, root); ok {
+		return []string{unit}, nil
+	}
+	return adapterkit.UnitsBelow(top, root, "pyproject.toml", "uv.lock")
+}
+
+// sortedTools drops the repeats from units that share a lockfile: assure rejects a tool listed twice for one pin.
+func sortedTools(tools []toolEntry) []toolEntry {
+	byPin := func(a, b toolEntry) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.PinnedBy, b.PinnedBy))
+	}
+	slices.SortStableFunc(tools, byPin)
+	return slices.CompactFunc(tools, func(a, b toolEntry) bool { return byPin(a, b) == 0 })
+}
+
+func unitTools(top, root, unit string) (tools []toolEntry, problems []string, err error) {
+	lock, err := findLockfile(top, unit)
+	if err != nil {
+		return nil, nil, err
+	}
+	if lock.problem != "" {
+		return nil, []string{lock.problem}, nil
+	}
+	if !adapterkit.Within(root, lock.dir) {
+		return nil, []string{fmt.Sprintf("the lockfile is %s, outside %s; run assure tools from %s so its install line runs where the lockfile is", lock.rel, adapterkit.RelSlash(top, root), adapterkit.RelSlash(top, lock.dir))}, nil
 	}
 	if !onPath("uv") {
-		return toolsEnvironment(fmt.Sprintf("uv is not on PATH, so CI cannot run %s; pin uv in the repository's mise configuration", installUv)), nil
+		return nil, []string{fmt.Sprintf("uv is not on PATH, so CI cannot run %s; pin uv in the repository's mise configuration", installUv)}, nil
 	}
 	tools, problem := installedTools(top, unit, lock)
 	if problem != "" {
-		return toolsEnvironment(problem), nil
+		return nil, []string{problem}, nil
 	}
-	slices.SortFunc(tools, func(a, b toolEntry) int { return strings.Compare(a.Name, b.Name) })
-	return toolsResponse{Protocol: 2, Tools: tools}, nil
+	for i := range tools {
+		tools[i].Install = adapterkit.InstallIn(root, lock.dir, tools[i].Install)
+	}
+	return tools, nil, nil
 }
 
 func onPath(name string) bool {

@@ -31,6 +31,10 @@ uv sync --locked
 supported range fails with `environment` naming the range; `assure-adapter-python tools --root .`
 lists what resolved.
 
+When the manifest's directory has no `pyproject.toml` in it or above it, `assure tools` lists every unit
+below it, and each install line runs in the directory of that unit's lockfile. A unit with no `uv.lock`
+is left out when another has one, and so is a unit inside a listed one.
+
 Add `.hypothesis/` to `.gitignore`; Hypothesis writes its example database there.
 
 `poetry.lock`, `pdm.lock`, or `Pipfile.lock` beside `uv.lock` is refused, and `requirements*.txt` is
