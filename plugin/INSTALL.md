@@ -6,7 +6,7 @@ The hooks need `assure` on `PATH`, plus the adapter for each language the manife
 lists. One line installs `assure` and every adapter at a release tag:
 
 ```sh
-go install github.com/hello-world-bfree/assure/...@v0.3.1
+go install github.com/hello-world-bfree/assure/...@v0.4.0
 ```
 
 Install the tools the adapters run at the versions your repository pins (`assure tools` lists them):
