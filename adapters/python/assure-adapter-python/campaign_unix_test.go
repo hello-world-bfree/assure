@@ -40,25 +40,55 @@ def test_hangs(n):
         time.sleep(3600)
 `
 
+// In its share, the scan says that it has started once it lowers days, after the base point and a step.
+const hangingScanPy = `import os
+import time
+
+from record import process, record
+from src.stages.rounding import rare
+
+POINTS = {"p": {"days": 1}}
+STEPS = {"days": 1}
+runs = []
+
+
+def run(point):
+    rare(1)
+    runs.append(point["days"])
+    if process("hangs") == 2 and len(runs) == 3:
+        record("scanned", runs)
+        record("started", os.getpid())
+        time.sleep(3600)
+    return {"days": point["days"]}
+`
+
 func TestCampaignInterrupted(t *testing.T) {
 	t.Parallel()
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
 		for during, process := range map[string]string{"discovery": "1", "a round": "2"} {
 			t.Run(sig.String()+" during "+during, func(t *testing.T) {
 				t.Parallel()
-				checkInterrupted(t, sig, process)
+				checkInterrupted(t, sig, "tests/test_hangs.py", hangingPy, "HANG_IN="+process)
 			})
 		}
+		t.Run(sig.String()+" during a step of a scan", func(t *testing.T) {
+			t.Parallel()
+			rec := checkInterrupted(t, sig, "tests/hangs_sensitivity.py", hangingScanPy)
+			if ran := readFile(t, filepath.Join(rec, "scanned")); ran != "[1, 2, 0]\n" {
+				t.Errorf("the signal came after runs with days %s, want the base point and the step up", ran)
+			}
+		})
 	}
 }
 
-func checkInterrupted(t *testing.T, sig syscall.Signal, process string) {
+// checkInterrupted returns the directory that the target recorded in.
+func checkInterrupted(t *testing.T, sig syscall.Signal, file, src string, env ...string) (rec string) {
 	t.Helper()
-	f := newCampaignFixture(t, []string{""}, "", pyUnit("", map[string]string{"tests/test_hangs.py": hangingPy}))
+	f := newCampaignFixture(t, []string{""}, "", pyUnit("", map[string]string{file: src}))
 	defer holdCampaignSlot()()
 	tree, venv := treeState(t, f.root), venvState(t, f.venv)
-	rec := t.TempDir()
-	cmd, tmp := campaignCall{campaignFixture: f, scope: scopedRare, record: rec, budget: time.Minute, env: []string{"HANG_IN=" + process}}.command(t)
+	rec = t.TempDir()
+	cmd, tmp := campaignCall{campaignFixture: f, scope: scopedRare, record: rec, budget: time.Minute, env: env}.command(t)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	done := startUntil(t, cmd, filepath.Join(rec, "started"))
@@ -75,7 +105,7 @@ func checkInterrupted(t *testing.T, sig syscall.Signal, process string) {
 		t.Fatal("still running 5 seconds after the signal; assure kills it then, and the copy stays")
 	}
 	if !groupEnds(cmd.Process.Pid) {
-		t.Error("a test process is still running")
+		t.Error("a process of the campaign is still running")
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) > 0 {
 		t.Errorf("left %v in the temporary directory (%v)", left, err)
@@ -85,6 +115,7 @@ func checkInterrupted(t *testing.T, sig syscall.Signal, process string) {
 	}
 	wantSameState(t, "work tree", tree, treeState(t, f.root))
 	wantSameState(t, "virtualenv", venv, venvState(t, f.venv))
+	return rec
 }
 
 // startUntil starts cmd in a process group of its own and returns once the file started exists.

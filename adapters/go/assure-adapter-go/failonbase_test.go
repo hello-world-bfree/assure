@@ -209,10 +209,11 @@ func TestFailOnBaseRunFromGitRootOverlaysOnlyModuleTests(t *testing.T) {
 		top = real
 	}
 	writeFiles(t, top, map[string]string{
-		"sub/go.mod":        "module example.com/m\n\ngo 1.26\n",
-		"sub/a/a.go":        offByOne,
-		"sub/a/a_test.go":   oldTest,
-		"sub/a/dup_test.go": "package a\n\nimport \"testing\"\n\nfunc TestDup(t *testing.T) {}\n",
+		"sub/go.mod":                     "module example.com/m\n\ngo 1.26\n",
+		"sub/a/a.go":                     offByOne,
+		"sub/a/a_test.go":                oldTest,
+		"sub/a/dup_test.go":              "package a\n\nimport \"testing\"\n\nfunc TestDup(t *testing.T) {}\n",
+		"sub/a/last_sensitivity_test.go": oldDeclaration,
 	})
 	git(t, top, "init", "-q")
 	git(t, top, "add", "-A")
@@ -221,16 +222,18 @@ func TestFailOnBaseRunFromGitRootOverlaysOnlyModuleTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFiles(t, top, map[string]string{
-		"sub/a/a.go":      strings.Replace(offByOne, "len(xs)-2", "len(xs)-1", 1),
-		"sub/a/a_test.go": oldTest + "\nfunc TestBoundary(t *testing.T) {\n\tif Last([]int{1, 2, 3}) != 3 {\n\t\tt.Fatal(\"off by one\")\n\t}\n}\n",
-		"sub/a/c_test.go": "package a\n\nimport \"testing\"\n\nfunc TestDup(t *testing.T) { t.Fatal(\"moved\") }\n",
-		"a/zz_test.go":    "package a\n\nimport \"testing\"\n\nfunc TestBoundary(t *testing.T) {}\n",
+		"sub/a/a.go":                     strings.Replace(offByOne, "len(xs)-2", "len(xs)-1", 1),
+		"sub/a/a_test.go":                oldTest + "\nfunc TestBoundary(t *testing.T) {\n\tif Last([]int{1, 2, 3}) != 3 {\n\t\tt.Fatal(\"off by one\")\n\t}\n}\n",
+		"sub/a/c_test.go":                "package a\n\nimport \"testing\"\n\nfunc TestDup(t *testing.T) { t.Fatal(\"moved\") }\n",
+		"sub/a/last_sensitivity_test.go": newDeclaration,
+		"sub/a/xs_test.go":               movedHelper,
+		"a/zz_test.go":                   "package a\n\nimport \"testing\"\n\nfunc TestBoundary(t *testing.T) {}\n",
 	})
 	j, _ := baseRun(t, top)
 	failed := func(name string) bool {
 		return slices.ContainsFunc(j.Failing, func(c ev.Failure) bool { return strings.HasSuffix(c.Name, "."+name) || c.Name == name })
 	}
 	if j.Cases != 2 || j.Failures != 2 || j.Errors != 0 || !failed("TestBoundary") || !failed("TestDup") {
-		t.Fatalf("got %+v; run from a git root whose go.mod is in sub/, base must get sub/'s changed test files (TestBoundary added, dup_test.go removed) and none from outside sub/, else a fix test is judged against base without its new test and VER-FAIL-ON-BASE is wrong for repos whose module is below the git root", j)
+		t.Fatalf("got %+v; run from a git root whose go.mod is in sub/, base must get sub/'s changed test files (TestBoundary added, dup_test.go removed), not the old version of its changed declaration file, and none from outside sub/, else a fix test is judged against base without its new test and VER-FAIL-ON-BASE is wrong for repos whose module is below the git root", j)
 	}
 }

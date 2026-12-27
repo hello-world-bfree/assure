@@ -13,10 +13,11 @@ import (
 
 var constraintKeywords = []string{
 	"type", "enum", "const", "pattern", "required", "additionalProperties", "minItems", "maxItems", "minLength",
-	"minimum", "maximum", "minProperties", "format", "not", "uniqueItems",
+	"minimum", "maximum", "exclusiveMinimum", "minProperties", "dependentRequired", "format", "not", "uniqueItems",
 }
 
 var equivalentMutants = map[string]string{
+	"common.schema.json#/$defs/campaignTarget/allOf/1/then/if/required":         "it matters only to a sensitivity target without a status, which the outer required already rejects at the same location",
 	"common.schema.json#/$defs/repoPath/type":                                   "not:{pattern} also rejects non-strings, because the inner pattern passes them vacuously",
 	"audit-findings.schema.json#/properties/findings/items/allOf/0/if/required": "it matters only to a finding without a kind, which the outer required already rejects at the same location",
 }
@@ -52,7 +53,7 @@ func constraintSites(file string, node any, path []string) []site {
 			}
 		}
 	}
-	for _, kw := range []string{"items", "additionalProperties", "not", "if", "then", "else"} {
+	for _, kw := range []string{"items", "additionalProperties", "propertyNames", "not", "if", "then", "else"} {
 		if obj[kw] == false && kw != "additionalProperties" {
 			out = append(out, site{file, slices.Clone(path), kw})
 		}

@@ -270,20 +270,27 @@ var describeGen = rapid.Custom(func(t *rapid.T) sample {
 		claims = append(claims, pathGen.Draw(t, "claim"))
 		r.bad("/claims", idx(i), badPath...)
 	}
-	doc := map[string]any{"protocol": 3, "languages": la, "claims": claims, "patterns": patterns, "objectives": objectives}
+	doc := map[string]any{"protocol": 4, "languages": la, "claims": claims, "patterns": patterns, "objectives": objectives}
 	if rapid.Bool().Draw(t, "hasref") {
 		doc["reference"] = rapid.SampledFrom(langs).Draw(t, "ref")
 	}
 	if rapid.Bool().Draw(t, "campaign") {
 		doc["campaign"] = true
+		if rapid.Bool().Draw(t, "sensitivity") {
+			doc["sensitivity"] = true
+			r.required("", "campaign")
+		}
+	} else {
+		r.add("sensitivity without campaign", "", op{key: "sensitivity", val: true})
 	}
+	r.bad("", "sensitivity", false, "true", 1)
 	r.bad("", "reference", badLang...)
 	r.bad("", "campaign", false, "true", 1)
 	r.root("x", []any{})
 	r.closed("")
 	r.required("", "protocol", "languages", "claims", "patterns", "objectives")
 	r.bad("", "claims", "x", []any{})
-	r.bad("", "protocol", 0, 1, 2, 4, "3")
+	r.bad("", "protocol", 0, 1, 2, 3, 5, "4")
 	r.bad("", "languages", "x", []any{}, []any{langs[0], langs[0]})
 	r.bad("", "patterns", "x", map[string]any{"source": []any{}}, map[string]any{"test": "x"}, map[string]any{"test": []any{"/abs"}})
 	r.bad("", "objectives", "x", map[string]any{"ver-x": map[string]any{"tool": "t"}}, map[string]any{"VER-X": "x"},
@@ -643,7 +650,7 @@ var reportGen = rapid.Custom(func(t *rapid.T) sample {
 })
 
 var (
-	findingKinds = []string{"surviving-mutant", "uncovered", "missing-fuzz", "tests-failing", "crasher"}
+	findingKinds = []string{"surviving-mutant", "uncovered", "missing-fuzz", "tests-failing", "crasher", "sensitivity"}
 	badFindingID = []any{"0123456789ABCDEF", "0123456789abcde", "0123456789abcdef0", "0123456789abcdef-0", "0123456789abcdef-", 7}
 )
 
@@ -666,11 +673,22 @@ func findingOf(t *rapid.T, r *rec, p string) map[string]any {
 	r.bad(p, "level", badLevel...)
 	for _, k := range []string{"target", "reproduce", "input_file"} {
 		r.bad(p, k, badText...)
-		if kind != "crasher" {
+		if kind != "crasher" && (k != "target" || kind != "sensitivity") {
 			r.bad(p, k, textGen.Draw(t, "stray "+k))
 		}
 	}
+	r.bad(p, "sensitivity", "x", map[string]any{})
+	if kind != "sensitivity" {
+		r.bad(p, "sensitivity", sensitivityOf(t, &rec{}, ""))
+		r.add(kind+" relabelled sensitivity lacks its object", p, op{at: p, key: "kind", val: "sensitivity"})
+	}
 	switch kind {
+	case "sensitivity":
+		f["path"], f["target"], f["sensitivity"] = pathGen.Draw(t, "path"), textGen.Draw(t, "target"), sensitivityOf(t, r, p+"/sensitivity")
+		r.required(p, "path", "target", "sensitivity")
+		r.bad(p, "line", rapid.IntRange(1, 5000).Draw(t, "stray line"))
+		r.bad(p, "level", levelGen.Draw(t, "stray level"))
+		r.add("sensitivity relabelled keeps its object", p, op{at: p, key: "kind", val: rapid.SampledFrom(findingKinds[:5]).Draw(t, "relabel")})
 	case "crasher":
 		f["path"], f["target"], f["reproduce"] = pathGen.Draw(t, "path"), textGen.Draw(t, "target"), textGen.Draw(t, "reproduce")
 		if rapid.Bool().Draw(t, "has input_file") {
@@ -783,19 +801,20 @@ var auditFindingsGen = rapid.Custom(func(t *rapid.T) sample {
 })
 
 var generators = map[Kind]*rapid.Generator[sample]{
-	AuditFindings:   auditFindingsGen,
-	Report:          reportGen,
-	StopState:       stopStateGen,
-	AdapterCache:    cacheGen,
-	AdapterScope:    scopeGen,
-	Manifest:        manifestGen,
-	Catalog:         catalogGen,
-	Waivers:         waiversGen,
-	AdapterDescribe: describeGen,
-	AdapterClassify: classifyGen,
-	AdapterRun:      runGen,
-	AdapterTools:    toolsGen,
-	AdapterCampaign: campaignGen,
+	AuditFindings:       auditFindingsGen,
+	Report:              reportGen,
+	StopState:           stopStateGen,
+	AdapterCache:        cacheGen,
+	AdapterScope:        scopeGen,
+	Manifest:            manifestGen,
+	Catalog:             catalogGen,
+	Waivers:             waiversGen,
+	AdapterDescribe:     describeGen,
+	AdapterClassify:     classifyGen,
+	AdapterRun:          runGen,
+	AdapterTools:        toolsGen,
+	AdapterCampaign:     campaignGen,
+	ExpectedSensitivity: expectedSensitivityGen,
 }
 
 func deepCopy(v any) any {

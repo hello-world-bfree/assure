@@ -167,6 +167,10 @@ func (c campaignCall) output(t *testing.T) []byte {
 		t.Errorf("the campaign left %v in the temporary directory (%v)", left, err)
 	}
 	wantSameState(t, "work tree", tree, treeState(t, c.root))
+	// The copy is gone when a reader sees the response.
+	if bytes.Contains(stdout.Bytes(), []byte(tmp)) {
+		t.Errorf("the response names a place in the copy, which is under %s", tmp)
+	}
 	return stdout.Bytes()
 }
 
@@ -225,7 +229,33 @@ func decodeCampaign(t *testing.T, raw []byte) campaignResult {
 		}
 		res.crashers[x.Path] = x
 	}
+	wantMeasurementsOfTargets(t, res)
 	return res
+}
+
+// wantMeasurementsOfTargets applies the checks assure makes of the measurements in a response.
+func wantMeasurementsOfTargets(t *testing.T, res campaignResult) {
+	t.Helper()
+	steps := map[string]int{}
+	for _, m := range res.Measurements {
+		if m.Target != filepath.Base(m.Path) {
+			t.Errorf("measurement %+v; a target is named after its file", m)
+		}
+		steps[m.Path]++
+	}
+	for path, x := range res.targets {
+		scan := strings.Contains(x.Name, ".sensitivity.")
+		if kind := x.Kind == adapterproto.SensitivityTarget; kind != scan {
+			t.Errorf("%s has kind %q", path, x.Kind)
+		}
+		if x.StepsRun != steps[path] || scan && (x.Status == "ran") != (x.StepsRun > 0) {
+			t.Errorf("%+v has %d measurements; assure rejects a response where the counts differ", x, steps[path])
+		}
+		delete(steps, path)
+	}
+	if len(steps) > 0 {
+		t.Errorf("measurements of %v, which are no targets", steps)
+	}
 }
 
 func (r campaignResult) wantTargets(t *testing.T, want map[string]string) {

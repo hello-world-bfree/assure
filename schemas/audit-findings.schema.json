@@ -29,7 +29,7 @@
         "required": ["id", "kind", "language", "detail"],
         "properties": {
           "id": { "type": "string", "pattern": "^[0-9a-f]{16}(-[1-9][0-9]*)?$" },
-          "kind": { "enum": ["surviving-mutant", "uncovered", "missing-fuzz", "tests-failing", "crasher"] },
+          "kind": { "enum": ["surviving-mutant", "uncovered", "missing-fuzz", "tests-failing", "crasher", "sensitivity"] },
           "language": { "$ref": "common.schema.json#/$defs/languageId" },
           "path": { "$ref": "common.schema.json#/$defs/repoPath" },
           "line": { "type": "integer", "minimum": 1 },
@@ -37,7 +37,27 @@
           "detail": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
           "target": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
           "reproduce": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
-          "input_file": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
+          "input_file": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "sensitivity": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["point", "input", "step", "direction"],
+            "properties": {
+              "point": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+              "input": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+              "step": { "$ref": "common.schema.json#/$defs/positiveDecimal" },
+              "direction": { "$ref": "common.schema.json#/$defs/stepDirection" },
+              "output": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+              "base": { "$ref": "common.schema.json#/$defs/decimal" },
+              "value": { "$ref": "common.schema.json#/$defs/decimal" },
+              "change": { "$ref": "common.schema.json#/$defs/changeSize" },
+              "median_change": { "$ref": "common.schema.json#/$defs/changeSize" },
+              "error": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
+            },
+            "if": { "required": ["error"] },
+            "then": { "properties": { "output": false, "base": false, "value": false, "change": false, "median_change": false } },
+            "else": { "required": ["output", "base", "value", "change", "median_change"] }
+          }
         },
         "allOf": [
           {
@@ -55,7 +75,16 @@
           {
             "if": { "required": ["kind"], "properties": { "kind": { "const": "crasher" } } },
             "then": { "required": ["path", "target", "reproduce"], "properties": { "line": false, "level": false } },
-            "else": { "properties": { "target": false, "reproduce": false, "input_file": false } }
+            "else": { "properties": { "reproduce": false, "input_file": false } }
+          },
+          {
+            "if": { "required": ["kind"], "properties": { "kind": { "const": "sensitivity" } } },
+            "then": { "required": ["path", "target", "sensitivity"], "properties": { "line": false, "level": false } },
+            "else": { "properties": { "sensitivity": false } }
+          },
+          {
+            "if": { "required": ["kind"], "properties": { "kind": { "enum": ["surviving-mutant", "uncovered", "missing-fuzz", "tests-failing"] } } },
+            "then": { "properties": { "target": false } }
           }
         ]
       }

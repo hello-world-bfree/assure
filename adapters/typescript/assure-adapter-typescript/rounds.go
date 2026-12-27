@@ -21,10 +21,16 @@ const replayTimeout = 20 * time.Second
 
 func fuzzAll(ctx context.Context, ca adapterkit.CampaignArgs, ready []tsTarget, deadline time.Time, out *adapterproto.Campaign) {
 	shares := adapterkit.NewShares(ready, func(t tsTarget) bool { return ca.Scope.Beside(t.path) }, deadline, ca.Seed, time.Now)
+	shares.First = tsTarget.isScan
 	for ctx.Err() == nil {
 		t, share, ok := shares.Next()
 		if !ok {
 			break
+		}
+		if t.isScan() {
+			rep, measured := t.scanTarget(ctx, share)
+			out.Targets, out.Measurements = append(out.Targets, rep), append(out.Measurements, measured...)
+			continue
 		}
 		rep, crash := t.fuzz(ctx, ca, share)
 		out.Targets = append(out.Targets, rep)
@@ -157,7 +163,7 @@ func (t tsTarget) counterexample(f tsFailure) string {
 	if m := printedCounterexample.FindString(text); m != "" {
 		text = m[:strings.LastIndex(m, "\n")]
 	} else {
-		text = t.withoutCopy(stackFrame.ReplaceAllString(text, ""))
+		text = t.u.withoutCopy(stackFrame.ReplaceAllString(text, ""))
 	}
 	f.test, f.text = seedInName.ReplaceAllString(f.test, ""), strings.TrimSpace(text)
 	return adapterkit.CapText([]byte(f.String()))

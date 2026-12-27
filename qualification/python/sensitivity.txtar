@@ -1,0 +1,89 @@
+An off-by-one window boundary that no fuzz target catches and a sensitivity target ranks first. The
+opening balance is owed on the days before the payment, but the code also counts the day of the
+payment, so that day is counted twice. The property runs both comparisons and passes, because a
+larger payment still never raises the average. The tests use a payment after the period and one well
+inside it, and no exact value for the second. The extra day drops out when the payment moves from the
+last day to after the period, so the average falls by about 3 percent there. Every other step moves it
+by less than 0.1 percent.
+
+-- deps --
+full
+-- base/assurance.yaml --
+version: 0
+catalog: v0
+languages: [python]
+default_level: B
+components:
+  - path: src/**
+    level: B
+    inputs: true
+-- base/.gitignore --
+.venv/
+.hypothesis/
+__pycache__/
+-- base/src/qual/__init__.py --
+-- base/src/qual/double.py --
+def double(x):
+    return 2 * x
+-- head/src/qual/average.py --
+def average_daily_balance(opening, payment, paid_on, days):
+    """The mean of the balance owed on each day of a billing period of days days, numbered from 0.
+
+    The opening balance is owed on the days before paid_on. From paid_on, the opening balance less
+    the payment is owed. A payment after the period does not count.
+    """
+    total = 0
+    for day in range(days):
+        if day <= paid_on:
+            total += opening
+        if day >= paid_on:
+            total += opening - payment
+    return total / days
+-- head/src/qual/average_sensitivity.py --
+from decimal import Decimal
+
+from .average import average_daily_balance
+
+POINTS = {
+    "last_day": {"payment": Decimal("10"), "paid_on": 29},
+    "mid_period": {"payment": Decimal("10"), "paid_on": 10},
+}
+
+STEPS = {"payment": Decimal("1"), "paid_on": 1}
+
+
+def run(point):
+    return {"average": average_daily_balance(Decimal("1000"), point["payment"], point["paid_on"], 30)}
+-- head/tests/qual/test_average.py --
+from qual.average import average_daily_balance
+
+
+def test_a_payment_after_the_period_does_not_count():
+    assert average_daily_balance(1000, 600, 30, 30) == 1000
+
+
+def test_a_payment_lowers_the_average():
+    assert 400 < average_daily_balance(1000, 600, 10, 30) < 1000
+-- head/tests/qual/test_average_fuzz.py --
+from hypothesis import given, strategies as st
+
+from qual.average import average_daily_balance
+
+amount = st.integers(0, 65_535)
+
+
+@given(amount, amount, amount, st.integers(0, 40))
+def test_a_larger_payment_never_raises_the_average(opening, payment, more, paid_on):
+    small = average_daily_balance(opening, payment, paid_on, 30)
+    assert average_daily_balance(opening, payment + more, paid_on, 30) <= small
+-- head.msg --
+feat(src): add average_daily_balance
+-- expect.json --
+{
+  "objectives": [
+    {"objective": "VER-COVERAGE-RESOLUTION", "language": "python", "status": "pass"},
+    {"objective": "VER-MUTATION-CHANGED", "language": "python", "status": "pass"},
+    {"objective": "VER-ROBUST-FUZZ", "language": "python", "status": "pass"},
+    {"objective": "VER-TESTS-PASS", "language": "python", "status": "pass"}
+  ]
+}

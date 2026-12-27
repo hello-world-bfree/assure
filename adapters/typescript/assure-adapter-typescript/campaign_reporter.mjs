@@ -10,6 +10,17 @@ export default class {
     const all = vitest.specifications.globTestSpecifications.bind(vitest.specifications);
     vitest.specifications.globTestSpecifications = async (filters) =>
       (await all(filters)).filter((s) => s.moduleId === file);
+    const declaration = process.env.ASSURE_CAMPAIGN_DECLARATION;
+    if (declaration) {
+      // Vitest runs only files that a project includes, and the driver must run once.
+      const holds = (p) => declaration.startsWith(p.config.root.replace(/\/*$/, "/"));
+      const chosen = vitest.projects.find(holds) ?? vitest.projects[0];
+      for (const project of vitest.projects) {
+        project.config.include = project === chosen ? [file.replace(/[\\*?[\]{}()!+@|]/g, "\\$&")] : [];
+        project.config.exclude = [];
+        project.config.includeSource = [];
+      }
+    }
     // Vitest does not pass --hookTimeout on to the projects of a config.
     for (const project of vitest.projects) {
       project.config.hookTimeout = 0;

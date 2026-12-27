@@ -27,6 +27,7 @@ func TestDiscoveryMarksTheTargetsNearTheScope(t *testing.T) {
 			scope, sources = append(scope, adapterkit.ScopeEntry{Path: src}), append(sources, src)
 			scopedDirs[path.Dir(src)] = true
 			paired[path.Join(unit, "tests", specMirror(dir), "test_"+stem+"_fuzz.py")] = true
+			paired[path.Join(unit, "tests", specMirror(dir), stem+"_sensitivity.py")] = true
 		}
 		want, files := map[string]bool{}, map[string]string{}
 		add := func(p string) {
@@ -61,7 +62,7 @@ func TestDiscoveryMarksTheTargetsNearTheScope(t *testing.T) {
 		}
 		for _, x := range ready {
 			if x.near != want[x.path] {
-				t.Fatalf("with scope %v, near is %t for %s, want %t: near is in the directory of a scoped file, or the fuzz file named after a scoped source", scope.Paths(), x.near, x.path, want[x.path])
+				t.Fatalf("with scope %v, near is %t for %s, want %t: near is in the directory of a scoped file, or the fuzz file or declaration named after a scoped source", scope.Paths(), x.near, x.path, want[x.path])
 			}
 		}
 	})

@@ -127,6 +127,10 @@ func runFuzz(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	printWarnings(stderr, m)
+	expected, err := core.LoadExpectedSensitivity(m.ConfigDir)
+	if err != nil {
+		return fail(2, err)
+	}
 	scope, named, err := fa.resolve(m)
 	if _, ok := errors.AsType[*app.UsageError](err); ok {
 		return fail(2, err)
@@ -143,7 +147,7 @@ func runFuzz(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
 	defer stop()
 	res, err := app.Fuzz(ctx, m, app.FuzzRequest{
-		Args: named, Scope: scope, Budget: fa.budget, Start: start,
+		Args: named, Scope: scope, Budget: fa.budget, Start: start, Expected: expected,
 		Started: func(lang string, share time.Duration) {
 			_, _ = fmt.Fprintf(stderr, "assure: fuzzing %s for %s\n", lang, share.Round(time.Second/10))
 		},
@@ -196,12 +200,15 @@ func fuzzSummary(res app.FuzzResult, saved int, stateDir string) (out string, un
 			fmt.Fprintf(&b, "%s\t%s\t%s\t%s\n", fl.Lang, printablePath(t.Path), oneLine(t.Name), targetResult(t, crashed[[2]string{t.Path, t.Name}]))
 		}
 		if len(fl.Targets) == 0 {
-			fmt.Fprintf(&b, "fuzz: no %s fuzz or property target covers the scope\n", fl.Lang)
+			fmt.Fprintf(&b, "fuzz: no %s fuzz, property, or sensitivity target covers the scope\n", fl.Lang)
 		}
 		fmt.Fprintf(&b, "fuzz: %s spent %.1fs finding targets and %.1fs running them\n", fl.Lang, max(fl.Elapsed.Seconds()-inTargets, 0), inTargets)
 	}
 	for _, line := range unfuzzed {
 		b.WriteString(line + "\n")
+	}
+	for _, e := range res.Stale {
+		fmt.Fprintf(&b, "fuzz: an entry in %s matches nothing: %s\n", core.ExpectedSensitivityFile, oneLine(app.DescribeExpected(e)))
 	}
 	if saved > 0 {
 		noun := "crashers"
@@ -225,6 +232,9 @@ func targetResult(t adapterproto.CampaignTarget, crashed bool) string {
 	work := fmt.Sprintf("%d runs", t.Runs)
 	if t.Runs == 1 {
 		work = "1 run"
+	}
+	if t.Kind == adapterproto.SensitivityTarget {
+		work = fmt.Sprintf("%d of %d steps", t.StepsRun, t.StepsDeclared)
 	}
 	if t.Inputs != nil {
 		work += fmt.Sprintf(", %d inputs", *t.Inputs)

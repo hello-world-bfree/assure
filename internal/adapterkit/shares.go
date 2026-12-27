@@ -2,6 +2,7 @@ package adapterkit
 
 import (
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -16,6 +17,9 @@ type Shares[T any] struct {
 	now      func() time.Time
 	rng      *rand.Rand
 	near     func(T) bool
+	// First, if set, picks the targets that run before the others. It has no say in which targets get a
+	// share.
+	First func(T) bool
 }
 
 // NewShares takes near to pick the targets that run first when the time cannot hold them all.
@@ -47,6 +51,17 @@ func (s *Shares[T]) Next() (target T, share time.Duration, ok bool) {
 		s.pending = append(near, far...)
 		s.dropped = append(s.dropped, s.pending[fit:]...)
 		s.pending = s.pending[:fit]
+	}
+	if s.First != nil {
+		slices.SortStableFunc(s.pending, func(a, b T) int {
+			switch first := s.First(a); {
+			case first == s.First(b):
+				return 0
+			case first:
+				return -1
+			}
+			return 1
+		})
 	}
 	if len(s.pending) == 0 {
 		return target, 0, false

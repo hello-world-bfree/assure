@@ -85,7 +85,7 @@ func specRole(p string) (string, bool) {
 	switch {
 	case endsWithExt(base, ".d", []string{"ts", "mts", "cts"}):
 		return "generated", true
-	case endsWithExt(base, ".test", specSourceExts), endsWithExt(base, ".spec", specSourceExts):
+	case endsWithExt(base, ".test", specSourceExts), endsWithExt(base, ".spec", specSourceExts), endsWithExt(base, ".sensitivity", specSourceExts):
 		return "test", true
 	case specConfig(base):
 		return "config", true
@@ -103,7 +103,7 @@ var segGen = rapid.StringMatching(`[a-z]{1,5}`)
 
 var nameGen = rapid.Custom(func(t *rapid.T) string {
 	stem := rapid.OneOf(segGen, rapid.SampledFrom([]string{"vitest", "eslint", "tsconfig", "package", "pnpm", "yarn", "index"})).Draw(t, "stem")
-	mid := rapid.SampledFrom([]string{"", ".test", ".spec", ".fuzz.test", ".d", ".config", ".setup", ".base", "-lock", ".config.test", ".setup.test", ".d.test"}).Draw(t, "mid")
+	mid := rapid.SampledFrom([]string{"", ".test", ".spec", ".fuzz.test", ".d", ".config", ".setup", ".base", "-lock", ".config.test", ".setup.test", ".d.test", ".sensitivity", ".d.sensitivity", ".sensitivity.d", ".config.sensitivity"}).Draw(t, "mid")
 	ext := rapid.SampledFrom([]string{"ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "json", "yaml", "lock", "md"}).Draw(t, "ext")
 	return stem + mid + "." + ext
 })
@@ -124,8 +124,8 @@ func TestDescribeConformsToProtocol(t *testing.T) {
 	if v["reference"] != "typescript" {
 		t.Fatalf("reference = %v; assure reference typescript cannot find this adapter's reference", v["reference"])
 	}
-	if v["protocol"] != float64(3) {
-		t.Fatalf("protocol = %v; describe must announce protocol 3, or an assure that expects 3 refuses this adapter as coming from another release", v["protocol"])
+	if v["protocol"] != float64(4) {
+		t.Fatalf("protocol = %v; describe must announce protocol 4, or an assure that expects 4 refuses this adapter as coming from another release", v["protocol"])
 	}
 	var fast []string
 	for id, o := range v["objectives"].(map[string]any) {

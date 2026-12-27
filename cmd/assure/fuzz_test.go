@@ -83,7 +83,7 @@ func (f fuzzFixture) adapter(lang, describe string) {
 	script := `#!/bin/sh
 d='` + filepath.Join(f.bin, lang+".d") + `'
 case "$1" in
-describe) printf '%s' '{"protocol":3,"languages":["` + lang + `"],"claims":["**/*.` + lang + `"],"patterns":{"test":["**/*_test.` + lang + `"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}` + describe + `}' ;;
+describe) printf '%s' '{"protocol":4,"languages":["` + lang + `"],"claims":["**/*.` + lang + `"],"patterns":{"test":["**/*_test.` + lang + `"]},"objectives":{"VER-TESTS-PASS":{"tool":"t","fast":true}}` + describe + `}' ;;
 classify)
   shift
   if [ -e "$d/classify.sh" ]; then . "$d/classify.sh"; fi
@@ -124,12 +124,15 @@ esac
 
 func (f fuzzFixture) respond(lang string, c adapterproto.Campaign) {
 	f.t.Helper()
-	resp := map[string]any{"protocol": 0, "targets": c.Targets, "crashers": c.Crashers, "tool_versions": map[string]string{"t": "1"}, "pinned_by": map[string]string{}}
+	resp := map[string]any{"protocol": 1, "targets": c.Targets, "crashers": c.Crashers, "measurements": c.Measurements, "tool_versions": map[string]string{"t": "1"}, "pinned_by": map[string]string{}}
 	if c.Targets == nil {
 		resp["targets"] = []string{}
 	}
 	if c.Crashers == nil {
 		resp["crashers"] = []string{}
+	}
+	if c.Measurements == nil {
+		resp["measurements"] = []string{}
 	}
 	if c.Environment != nil {
 		resp["environment"] = c.Environment

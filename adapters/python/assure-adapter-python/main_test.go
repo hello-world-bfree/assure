@@ -59,7 +59,7 @@ func specRole(p string) (string, bool) {
 	case strings.HasSuffix(base, ".pyi"):
 		return "generated", true
 	case strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".py"),
-		strings.HasSuffix(base, "_test.py"), base == "conftest.py":
+		strings.HasSuffix(base, "_test.py"), strings.HasSuffix(base, "_sensitivity.py"), base == "conftest.py":
 		return "test", true
 	case slices.Contains(specConfigNames, base):
 		return "config", true
@@ -75,7 +75,7 @@ var nameGen = rapid.OneOf(
 	rapid.Custom(func(t *rapid.T) string {
 		prefix := rapid.SampledFrom([]string{"", "test_", "test", "_", "Test_"}).Draw(t, "prefix")
 		stem := rapid.OneOf(segGen, rapid.SampledFrom([]string{"", "conftest", "pyproject", "uv", "pytest", "setup", "tox", "__init__", "test", "parse"})).Draw(t, "stem")
-		mid := rapid.SampledFrom([]string{"", "_test", "_fuzz", ".test", "-test", "_tests"}).Draw(t, "mid")
+		mid := rapid.SampledFrom([]string{"", "_test", "_fuzz", ".test", "-test", "_tests", "_sensitivity", "sensitivity"}).Draw(t, "mid")
 		ext := rapid.SampledFrom([]string{"py", "pyi", "pyc", "pyw", "ipynb", "toml", "lock", "ini", "cfg", "txt", "coveragerc", "py.bak"}).Draw(t, "ext")
 		return prefix + stem + mid + "." + ext
 	}),
@@ -102,8 +102,8 @@ func TestDescribeConformsToProtocol(t *testing.T) {
 	if v["reference"] != "python" {
 		t.Fatalf("reference = %v; assure reference python cannot find this adapter's reference", v["reference"])
 	}
-	if v["protocol"] != float64(3) {
-		t.Fatalf("protocol = %v; describe must announce protocol 3, or an assure that expects 3 refuses this adapter as coming from another release", v["protocol"])
+	if v["protocol"] != float64(4) {
+		t.Fatalf("protocol = %v; describe must announce protocol 4, or an assure that expects 4 refuses this adapter as coming from another release", v["protocol"])
 	}
 	var fast []string
 	for id, o := range v["objectives"].(map[string]any) {
@@ -124,7 +124,7 @@ func checkDescribeGlobs(t *testing.T, v map[string]any) {
 	want := map[string][]string{
 		"claims":    {"**/*.py", "**/*.pyi"},
 		"generated": {"**/*.pyi"},
-		"test":      {"**/*_test.py", "**/conftest.py", "**/test_*.py"},
+		"test":      {"**/*_sensitivity.py", "**/*_test.py", "**/conftest.py", "**/test_*.py"},
 		"config":    {"**/.coveragerc", "**/pyproject.toml", "**/pytest.ini", "**/setup.cfg", "**/tox.ini", "**/uv.lock"},
 	}
 	got := map[string][]string{"claims": sortedStrs(v["claims"])}

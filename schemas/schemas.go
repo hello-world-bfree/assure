@@ -24,22 +24,23 @@ var files embed.FS
 type Kind string
 
 const (
-	Manifest        Kind = "manifest"
-	Catalog         Kind = "catalog"
-	Waivers         Kind = "waivers"
-	AdapterDescribe Kind = "adapter-describe"
-	AdapterClassify Kind = "adapter-classify"
-	AdapterRun      Kind = "adapter-run"
-	AdapterTools    Kind = "adapter-tools"
-	AdapterCampaign Kind = "adapter-campaign"
-	AdapterCache    Kind = "adapter-cache"
-	AdapterScope    Kind = "adapter-scope"
-	AuditFindings   Kind = "audit-findings"
-	StopState       Kind = "stop-state"
-	Report          Kind = "report"
-	MutationReport  Kind = "mutation-report"
-	Resolutions     Kind = "coverage-resolutions"
-	QualExpect      Kind = "qualification-expect"
+	Manifest            Kind = "manifest"
+	Catalog             Kind = "catalog"
+	Waivers             Kind = "waivers"
+	AdapterDescribe     Kind = "adapter-describe"
+	AdapterClassify     Kind = "adapter-classify"
+	AdapterRun          Kind = "adapter-run"
+	AdapterTools        Kind = "adapter-tools"
+	AdapterCampaign     Kind = "adapter-campaign"
+	AdapterCache        Kind = "adapter-cache"
+	AdapterScope        Kind = "adapter-scope"
+	AuditFindings       Kind = "audit-findings"
+	StopState           Kind = "stop-state"
+	Report              Kind = "report"
+	MutationReport      Kind = "mutation-report"
+	Resolutions         Kind = "coverage-resolutions"
+	ExpectedSensitivity Kind = "expected-sensitivity"
+	QualExpect          Kind = "qualification-expect"
 )
 
 const base = "https://assure.invalid/schemas/v0/"
@@ -57,22 +58,23 @@ var kinds = map[Kind]struct {
 	url    string
 	syntax syntax
 }{
-	Manifest:        {base + "manifest.schema.json", yamlDoc},
-	Catalog:         {base + "catalog.schema.json", yamlDoc},
-	Waivers:         {base + "waivers.schema.json", yamlDoc},
-	AdapterDescribe: {base + "adapter-describe.schema.json", jsonDoc},
-	AdapterClassify: {base + "adapter-classify.schema.json", jsonDoc},
-	AdapterRun:      {base + "adapter-run.schema.json", jsonDoc},
-	AdapterTools:    {base + "adapter-tools.schema.json", jsonDoc},
-	AdapterCampaign: {base + "adapter-campaign.schema.json", jsonDoc},
-	AdapterCache:    {base + "adapter-cache.schema.json", jsonDoc},
-	AdapterScope:    {"https://assure.invalid/schemas/v0/adapter-scope.schema.json", jsonDoc},
-	AuditFindings:   {"https://assure.invalid/schemas/v0/audit-findings.schema.json", jsonDoc},
-	StopState:       {base + "stop-state.schema.json", jsonDoc},
-	Report:          {base + "report.schema.json", jsonDoc},
-	MutationReport:  {strykerID, jsonDoc},
-	Resolutions:     {base + "coverage-resolutions.schema.json", yamlDoc},
-	QualExpect:      {"https://assure.invalid/schemas/v0/qualification-expect.schema.json", jsonDoc},
+	Manifest:            {base + "manifest.schema.json", yamlDoc},
+	Catalog:             {base + "catalog.schema.json", yamlDoc},
+	Waivers:             {base + "waivers.schema.json", yamlDoc},
+	AdapterDescribe:     {base + "adapter-describe.schema.json", jsonDoc},
+	AdapterClassify:     {base + "adapter-classify.schema.json", jsonDoc},
+	AdapterRun:          {base + "adapter-run.schema.json", jsonDoc},
+	AdapterTools:        {base + "adapter-tools.schema.json", jsonDoc},
+	AdapterCampaign:     {base + "adapter-campaign.schema.json", jsonDoc},
+	AdapterCache:        {base + "adapter-cache.schema.json", jsonDoc},
+	AdapterScope:        {"https://assure.invalid/schemas/v0/adapter-scope.schema.json", jsonDoc},
+	AuditFindings:       {"https://assure.invalid/schemas/v0/audit-findings.schema.json", jsonDoc},
+	StopState:           {base + "stop-state.schema.json", jsonDoc},
+	Report:              {base + "report.schema.json", jsonDoc},
+	MutationReport:      {strykerID, jsonDoc},
+	Resolutions:         {base + "coverage-resolutions.schema.json", yamlDoc},
+	ExpectedSensitivity: {base + "expected-sensitivity.schema.json", yamlDoc},
+	QualExpect:          {"https://assure.invalid/schemas/v0/qualification-expect.schema.json", jsonDoc},
 }
 
 type Violation struct {

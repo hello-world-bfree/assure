@@ -26,10 +26,16 @@ const (
 
 func fuzzAll(ctx context.Context, ca adapterkit.CampaignArgs, ready []pyTarget, deadline time.Time, out *adapterproto.Campaign) {
 	shares := adapterkit.NewShares(ready, func(t pyTarget) bool { return t.near }, deadline, ca.Seed, time.Now)
+	shares.First = pyTarget.isScan
 	for ctx.Err() == nil {
 		t, share, ok := shares.Next()
 		if !ok {
 			break
+		}
+		if t.isScan() {
+			rep, measured := t.scanShare(ctx, share)
+			out.Targets, out.Measurements = append(out.Targets, rep), append(out.Measurements, measured...)
+			continue
 		}
 		rep, crash := t.fuzz(ctx, ca, share)
 		out.Targets = append(out.Targets, rep)

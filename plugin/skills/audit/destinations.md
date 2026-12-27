@@ -43,7 +43,9 @@ mkdir -p "$(dirname "$dest")"
 jq -r '"## \(.id) \(.kind)\(if .path then " \(.path)" else "" end)\(if .line then ":\(.line)" else "" end)\n\n\(if .level then "- level: \(.level)\n" else "" end)\(if .target then "- target: \(.target)\n" else "" end)\(if .reproduce then "- reproduce: \(.reproduce)\n" else "" end)- detail: \(.detail)\n"' >> "$dest"
 ```
 
-A `crasher` has no `level`; its entry carries the `target` that failed and the `reproduce` command.
+A `crasher` has no `level`; its entry carries the `target` that failed and the `reproduce` command. A
+`sensitivity` finding has no `level` either; its `detail` names the step, both values, the size of the
+change, and the median.
 
 **command**: run `lookup` with `ASSURE_FINDING_ID="$ID"`. Exit 0: skip, already held. Exit 1:
 pipe the finding JSON to `command`. Any other exit from `lookup`, or a non-zero exit from

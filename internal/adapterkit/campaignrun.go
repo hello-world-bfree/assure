@@ -56,7 +56,7 @@ func CampaignOp(name string, run CampaignFunc, args []string, stdout, stderr io.
 		err = errors.New("interrupted")
 	}
 	if err == nil {
-		err = json.NewEncoder(stdout).Encode(campaignResponse{Campaign: c})
+		err = json.NewEncoder(stdout).Encode(campaignResponse{Protocol: 1, Campaign: c})
 	}
 	if err != nil {
 		fail(err)
@@ -68,6 +68,7 @@ func CampaignOp(name string, run CampaignFunc, args []string, stdout, stderr io.
 func EmptyCampaign() adapterproto.Campaign {
 	return adapterproto.Campaign{
 		Targets: []adapterproto.CampaignTarget{}, Crashers: []adapterproto.Crasher{},
+		Measurements: []adapterproto.Measurement{},
 		ToolVersions: map[string]string{}, PinnedBy: map[string]string{},
 	}
 }

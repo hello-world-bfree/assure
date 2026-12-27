@@ -67,7 +67,7 @@ func changedTests(c runContext, unit string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !claimed || role != "test" {
+		if !claimed || role != "test" || isDeclaration(p) {
 			continue
 		}
 		if u, ok := unitOf(c.top, filepath.Dir(filepath.Join(c.root, filepath.FromSlash(p)))); ok && u == unit {

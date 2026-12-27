@@ -29,15 +29,34 @@
     "protocolV0": {
       "const": 0
     },
+    "protocolV1": {
+      "const": 1
+    },
     "protocolV2": {
       "const": 2
     },
-    "protocolV3": {
-      "const": 3
+    "protocolV4": {
+      "const": 4
     },
     "seed": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$"
+    },
+    "positiveDecimal": {
+      "$ref": "#/$defs/decimal",
+      "not": { "pattern": "^(-|0(\\.0+)?([eE]|$))" }
+    },
+    "stepDirection": {
+      "enum": ["up", "down"]
+    },
+    "changeSize": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 2
     },
     "campaignTarget": {
       "type": "object",
@@ -51,11 +70,27 @@
         "reason": { "$ref": "#/$defs/nonEmptyString" },
         "seconds": { "type": "number", "minimum": 0 },
         "runs": { "type": "integer", "minimum": 0 },
-        "inputs": { "type": "integer", "minimum": 0 }
+        "inputs": { "type": "integer", "minimum": 0 },
+        "kind": { "const": "sensitivity" },
+        "steps_run": { "type": "integer", "minimum": 1 },
+        "steps_declared": { "type": "integer", "minimum": 1 }
       },
-      "if": { "required": ["status"], "properties": { "status": { "const": "ran" } } },
-      "then": { "properties": { "reason": false, "runs": { "minimum": 1 } } },
-      "else": { "required": ["reason"], "properties": { "runs": { "maximum": 0 }, "inputs": false } }
+      "allOf": [
+        {
+          "if": { "required": ["status"], "properties": { "status": { "const": "ran" } } },
+          "then": { "properties": { "reason": false, "runs": { "minimum": 1 } } },
+          "else": { "required": ["reason"], "properties": { "runs": { "maximum": 0 }, "inputs": false, "steps_run": false, "steps_declared": false } }
+        },
+        {
+          "if": { "required": ["kind"] },
+          "then": {
+            "properties": { "inputs": false },
+            "if": { "required": ["status"], "properties": { "status": { "const": "ran" } } },
+            "then": { "required": ["steps_run", "steps_declared"] }
+          },
+          "else": { "properties": { "steps_run": false, "steps_declared": false } }
+        }
+      ]
     },
     "toolNames": {
       "type": "array",

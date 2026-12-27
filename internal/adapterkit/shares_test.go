@@ -73,9 +73,15 @@ func nearTargets(targets []shareTarget) *rapid.Generator[map[shareTarget]bool] {
 
 // spend runs the scheduler to the end. use says how long each target takes.
 func spend(targets []shareTarget, near func(shareTarget) bool, budget time.Duration, seed uint64, use func(left, share time.Duration) time.Duration) (grants []grant, lefts []time.Duration, dropped []shareTarget) {
+	return spendFirst(targets, near, nil, budget, seed, use)
+}
+
+// spendFirst is spend for a scheduler with First set.
+func spendFirst(targets []shareTarget, near, first func(shareTarget) bool, budget time.Duration, seed uint64, use func(left, share time.Duration) time.Duration) (grants []grant, lefts []time.Duration, dropped []shareTarget) {
 	clock := &fakeClock{time.Unix(1_700_000_000, 0)}
 	deadline := clock.at.Add(budget)
 	s := NewShares(targets, near, deadline, seed, clock.now)
+	s.First = first
 	for range len(targets) + 1 {
 		left := deadline.Sub(clock.at)
 		target, share, ok := s.Next()
@@ -332,6 +338,70 @@ func TestShortBudgetVariesTheChoiceAmongEquals(t *testing.T) {
 			// A uniform choice leaves a target always or never kept with probability below (7/8)^200.
 			case !always && !never && (n == 0 || n == seeds):
 				t.Fatalf("%v (near: %t) was kept by %d of %d seeds, with %d near targets of %d and %d places; it competes with its equals, so some seeds must keep it and others drop it", target, near(target), n, seeds, len(isNear), len(targets), fit)
+			}
+		}
+	})
+}
+
+func checkFirst(t *rapid.T, grants []grant, first func(shareTarget) bool) {
+	t.Helper()
+	var others []shareTarget
+	for _, g := range grants {
+		if !first(g.target) {
+			others = append(others, g.target)
+		} else if len(others) > 0 {
+			t.Fatalf("%v ran before %v, which First picks; grants %v", others, g.target, grants)
+		}
+	}
+}
+
+func TestFirstOrdersTheChosenTargetsWithoutChangingTheChoice(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		targets := shareTargets(0, 12).Draw(t, "targets")
+		isNear, isFirst := nearTargets(targets).Draw(t, "near"), nearTargets(targets).Draw(t, "first")
+		near := func(target shareTarget) bool { return isNear[target] }
+		first := func(target shareTarget) bool { return isFirst[target] }
+		budget := shareBudget(len(targets)).Draw(t, "budget")
+		seed := campaignSeed().Draw(t, "seed")
+		stopped := func(_, _ time.Duration) time.Duration { return 0 }
+		plain, _, _ := spendFirst(targets, near, nil, budget, seed, stopped)
+		ordered, _, dropped := spendFirst(targets, near, first, budget, seed, stopped)
+		checkFirst(t, ordered, first)
+		checkPartition(t, targets, ordered, dropped)
+		chosen := func(grants []grant) []shareTarget {
+			var out []shareTarget
+			for _, g := range grants {
+				out = append(out, g.target)
+			}
+			slices.SortFunc(out, compareTargets)
+			return out
+		}
+		if with, without := chosen(ordered), chosen(plain); !slices.Equal(with, without) {
+			t.Fatalf("seed %d chose %v with First and %v without; First decides the order alone", seed, with, without)
+		}
+	})
+}
+
+func TestTimeTheFirstTargetsLeaveGoesToTheRest(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		targets := shareTargets(1, 12).Draw(t, "targets")
+		isNear, isFirst := nearTargets(targets).Draw(t, "near"), nearTargets(targets).Draw(t, "first")
+		near := func(target shareTarget) bool { return isNear[target] }
+		first := func(target shareTarget) bool { return isFirst[target] }
+		budget := shareBudget(len(targets)).Draw(t, "budget")
+		var used []time.Duration
+		grants, _, dropped := spendFirst(targets, near, first, budget, campaignSeed().Draw(t, "seed"), func(_, share time.Duration) time.Duration {
+			used = append(used, usedWithin(share).Draw(t, "used"))
+			return used[len(used)-1]
+		})
+		checkFirst(t, grants, first)
+		checkPartition(t, targets, grants, dropped)
+		for i := range len(grants) - 1 {
+			waiting := time.Duration(len(grants) - i - 1)
+			gain := grants[i+1].share - grants[i].share
+			// A share is cut to a whole nanosecond, so the gain can be off by one.
+			if want := (grants[i].share - used[i]) / waiting; gain < want-1 || gain > want+1 {
+				t.Fatalf("target %d used %s of %s and the next share grew by %s, want %s: what was left, divided between the %d that have not started", i, used[i], grants[i].share, gain, want, waiting)
 			}
 		}
 	})

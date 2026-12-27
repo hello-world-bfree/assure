@@ -36,8 +36,10 @@ type selectedTest struct {
 	file, id string
 }
 
+// isTestModule leaves out the files of role test that hold no tests. Fail-on-base still copies them to the
+// base tree, where a test may import them.
 func isTestModule(p string) bool {
-	return filepath.Base(p) != "conftest.py"
+	return filepath.Base(p) != "conftest.py" && !isDeclaration(p)
 }
 
 // selectChanged lists the tests of the current test files whose identity is new or whose text

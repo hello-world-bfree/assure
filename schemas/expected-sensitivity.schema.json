@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://assure.invalid/schemas/v0/expected-sensitivity.schema.json",
+  "title": ".assure/expected-sensitivity.yaml",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["path", "target", "point", "input", "direction", "rationale", "approver"],
+    "properties": {
+      "path": { "$ref": "common.schema.json#/$defs/repoPath" },
+      "target": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+      "point": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+      "input": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+      "direction": { "$ref": "common.schema.json#/$defs/stepDirection" },
+      "output": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+      "max_change": { "$ref": "common.schema.json#/$defs/changeSize" },
+      "fails": { "const": true },
+      "rationale": { "$ref": "coverage-resolutions.schema.json#/items/properties/rationale" },
+      "approver": { "$ref": "coverage-resolutions.schema.json#/items/properties/approver" }
+    },
+    "if": { "required": ["fails"] },
+    "then": { "properties": { "output": false, "max_change": false } },
+    "else": { "required": ["output", "max_change"] }
+  }
+}

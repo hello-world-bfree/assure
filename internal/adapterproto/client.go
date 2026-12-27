@@ -36,12 +36,13 @@ type Objective struct {
 }
 
 type Describe struct {
-	Languages  []string             `json:"languages"`
-	Claims     []string             `json:"claims"`
-	Patterns   map[string][]string  `json:"patterns"`
-	Objectives map[string]Objective `json:"objectives"`
-	Reference  string               `json:"reference,omitempty"`
-	Campaign   bool                 `json:"campaign,omitempty"`
+	Languages   []string             `json:"languages"`
+	Claims      []string             `json:"claims"`
+	Patterns    map[string][]string  `json:"patterns"`
+	Objectives  map[string]Objective `json:"objectives"`
+	Reference   string               `json:"reference,omitempty"`
+	Campaign    bool                 `json:"campaign,omitempty"`
+	Sensitivity bool                 `json:"sensitivity,omitempty"`
 }
 
 type Evidence struct {
@@ -172,11 +173,11 @@ func invokeContext(ctx context.Context, run func(*exec.Cmd) error, exe, dir, nam
 }
 
 var protocols = map[schemas.Kind]int{
-	schemas.AdapterDescribe: 3,
+	schemas.AdapterDescribe: 4,
 	schemas.AdapterClassify: 0,
 	schemas.AdapterRun:      2,
 	schemas.AdapterTools:    2,
-	schemas.AdapterCampaign: 0,
+	schemas.AdapterCampaign: 1,
 }
 
 func protocolOf(out []byte) (int64, bool) {

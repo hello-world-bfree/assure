@@ -30,7 +30,11 @@ func (t tsTarget) name() string { return path.Base(t.path) }
 func (t tsTarget) file() string { return filepath.Join(t.u.root, filepath.FromSlash(t.path)) }
 
 func (t tsTarget) report(status, reason string) adapterproto.CampaignTarget {
-	return adapterproto.CampaignTarget{Name: t.name(), Path: t.path, FoundBy: t.foundBy, Status: status, Reason: reason}
+	rep := adapterproto.CampaignTarget{Name: t.name(), Path: t.path, FoundBy: t.foundBy, Status: status, Reason: reason}
+	if t.isScan() {
+		rep.Kind = adapterproto.SensitivityTarget
+	}
+	return rep
 }
 
 const lateDiscovery = "the budget ended before target discovery had finished"
@@ -46,6 +50,12 @@ func (u *campaignUnit) discover(ctx context.Context, ca adapterkit.CampaignArgs,
 		if covered, settled, err = u.gather(ctx); err != nil {
 			return nil, nil, err
 		}
+		files, err := u.declarations()
+		if err != nil {
+			return nil, nil, err
+		}
+		scans, unscanned := u.firstScans(ctx, foundBy, files)
+		covered, settled = append(covered, scans...), append(settled, unscanned...)
 		if len(settled) == 0 {
 			if err := adapterkit.WriteCoverage(ca.CoverageCache, unit, covered); err != nil {
 				return nil, nil, err
@@ -56,6 +66,8 @@ func (u *campaignUnit) discover(ctx context.Context, ca adapterkit.CampaignArgs,
 		if covered, settled, err = u.firstRuns(ctx, foundBy, u.pairByName(sources)); err != nil {
 			return nil, nil, err
 		}
+		scans, unscanned := u.firstScans(ctx, foundBy, u.declarationsByName(sources))
+		covered, settled = append(covered, scans...), append(settled, unscanned...)
 	}
 	for _, c := range covered {
 		t := tsTarget{u: u, path: c.Path, foundBy: foundBy}
@@ -95,7 +107,7 @@ func (u *campaignUnit) propertyFiles(ctx context.Context) ([]string, error) {
 	}
 	data, err := os.ReadFile(base + ".json")
 	if res.Code != 0 || err != nil {
-		return nil, fmt.Errorf("listing test files: %w", exited(res))
+		return nil, fmt.Errorf("listing test files: %w", u.exited(res))
 	}
 	var listed []struct {
 		File string `json:"file"`
@@ -164,7 +176,7 @@ func (u *campaignUnit) firstRuns(ctx context.Context, foundBy string, files []st
 		case ctx.Err() != nil:
 			settled = append(settled, t.report("not-run", lateDiscovery))
 		case err != nil:
-			settled = append(settled, t.report("not-run", err.Error()))
+			settled = append(settled, t.report("not-run", t.u.withoutCopy(err.Error())))
 		default:
 			covered = append(covered, c)
 		}
@@ -177,13 +189,9 @@ func (t tsTarget) firstRun(ctx context.Context) (adapterkit.CoveredTarget, error
 	if err := ctx.Err(); err != nil {
 		return c, err
 	}
-	args := []string{"--coverage.enabled=false"}
-	reports := filepath.Join(t.u.dir, "coverage")
-	if t.foundBy == "coverage" {
-		if err := os.RemoveAll(reports); err != nil {
-			return c, err
-		}
-		args = []string{"--coverage.enabled", "--coverage.provider=v8", "--coverage.reporter=json", "--coverage.reportOnFailure", "--coverage.reportsDirectory=" + reports}
+	args, reports, err := t.coverageArgs()
+	if err != nil {
+		return c, err
 	}
 	run, err := t.u.vitest(ctx, t.u.seed, t.file(), args...)
 	if err != nil {
@@ -214,6 +222,15 @@ func (t tsTarget) firstRun(ctx context.Context) (adapterkit.CoveredTarget, error
 	// A worker that dies takes its coverage with it, and vitest can still write a report without it.
 	c.LinesUnknown = failed != nil && len(lines) == 0 && len(run.errors.Unhandled) > 0
 	return c, nil
+}
+
+// coverageArgs are the options of a discovery run. reports is where vitest then writes the coverage.
+func (t tsTarget) coverageArgs() (args []string, reports string, err error) {
+	reports = filepath.Join(t.u.dir, "coverage")
+	if t.foundBy != "coverage" {
+		return []string{"--coverage.enabled=false"}, reports, nil
+	}
+	return []string{"--coverage.enabled", "--coverage.provider=v8", "--coverage.reporter=json", "--coverage.reportOnFailure", "--coverage.reportsDirectory=" + reports}, reports, os.RemoveAll(reports)
 }
 
 func (u *campaignUnit) sourceLines(report string) (map[string][]int, error) {
@@ -268,9 +285,9 @@ func (e outsideError) Error() string {
 func (t tsTarget) verdict(run vitestRun) (*tsFailure, error) {
 	if run.report == nil {
 		if run.Code == -1 {
-			return &tsFailure{text: exited(run.ExecResult).Error()}, nil
+			return &tsFailure{text: t.u.exited(run.ExecResult).Error()}, nil
 		}
-		return nil, exited(run.ExecResult)
+		return nil, t.u.exited(run.ExecResult)
 	}
 	// A config with projects gives a file one result for each project that runs it.
 	var files []vitestFile
@@ -281,7 +298,7 @@ func (t tsTarget) verdict(run vitestRun) (*tsFailure, error) {
 		}
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("vitest did not run it: %w", exited(run.ExecResult))
+		return nil, fmt.Errorf("vitest did not run it: %w", t.u.exited(run.ExecResult))
 	}
 	status := func(s string) int {
 		return slices.IndexFunc(tests, func(a vitestAssertion) bool { return a.Status == s })
@@ -294,7 +311,7 @@ func (t tsTarget) verdict(run vitestRun) (*tsFailure, error) {
 		if printedSeed.MatchString(text) {
 			return &tsFailure{text: text}, nil
 		}
-		return nil, outsideError{t.withoutCopy(text)}
+		return nil, outsideError{t.u.withoutCopy(text)}
 	}
 	if run.Code != 0 && len(run.errors.Unhandled) > 0 {
 		f := &tsFailure{text: strings.Join(run.errors.Unhandled, "\n")}
@@ -304,7 +321,7 @@ func (t tsTarget) verdict(run vitestRun) (*tsFailure, error) {
 		return f, nil
 	}
 	if run.Code != 0 {
-		return nil, exited(run.ExecResult)
+		return nil, t.u.exited(run.ExecResult)
 	}
 	if status("passed") < 0 {
 		return nil, errSkipped
@@ -316,12 +333,19 @@ func fullName(a vitestAssertion) string {
 	return strings.Join(append(slices.Clone(a.AncestorTitles), a.Title), " > ")
 }
 
-// withoutCopy drops the copy's place, which no longer exists when the text is read.
-func (t tsTarget) withoutCopy(text string) string {
-	for _, dir := range []string{t.u.unit, t.u.tree} {
-		if dir != "" {
-			text = strings.ReplaceAll(text, dir+string(filepath.Separator), "")
-		}
+// withoutCopy drops the copy's place, which no longer exists when the text is read. A text to be cut
+// short must lose it first, or the cut could leave part of a path.
+func (u *campaignUnit) withoutCopy(text string) string {
+	const sep = string(filepath.Separator)
+	var pairs []string
+	if u.unit != "" {
+		pairs = append(pairs, u.unit+sep, "")
 	}
-	return text
+	if u.tree != "" {
+		pairs = append(pairs, u.tree+sep, "", u.tree, ".")
+	}
+	if u.dir != "" {
+		pairs = append(pairs, u.temp(), "$TMPDIR", u.dir+sep, "")
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
 }

@@ -28,7 +28,7 @@ import (
 const fuzzAdapterScript = `#!/bin/sh
 d='DIR'
 case "$1" in
-describe) printf '%s' '{"protocol":3,"languages":["LANG"],"claims":["**/*.LANG"],"patterns":{"test":["**/*_test.LANG"]},"objectives":{}CAMPAIGN}' ;;
+describe) printf '%s' '{"protocol":4,"languages":["LANG"],"claims":["**/*.LANG"],"patterns":{"test":["**/*_test.LANG"]},"objectives":{}CAMPAIGN}' ;;
 campaign)
   shift
   printf '%s\n' "$*" >> "$d/log"
@@ -102,14 +102,14 @@ func (f fuzzFixture) install(t fataler, lang, hook string, c adapterproto.Campai
 	if hook != "" {
 		putFile(t, f.dir(lang), "hook", hook+"\n")
 	}
-	c.Targets, c.Crashers = orEmpty(c.Targets), orEmpty(c.Crashers)
+	c.Targets, c.Crashers, c.Measurements = orEmpty(c.Targets), orEmpty(c.Crashers), orEmpty(c.Measurements)
 	if c.PinnedBy == nil {
 		c.PinnedBy = map[string]string{}
 	}
 	raw, err := json.Marshal(struct {
 		Protocol int `json:"protocol"`
 		adapterproto.Campaign
-	}{Campaign: c})
+	}{Protocol: 1, Campaign: c})
 	if err != nil {
 		t.Fatalf("%v", err)
 	}

@@ -55,10 +55,16 @@ func (r *campaignRun) fuzzAll(ctx, budget context.Context, targets []goTarget, d
 	ready, unbuilt := r.buildAll(budget, targets)
 	c.Targets = append(c.Targets, unbuilt...)
 	shares := adapterkit.NewShares(ready, func(t readyTarget) bool { return r.args.Scope.Beside(t.path) }, deadline, r.args.Seed, time.Now)
+	shares.First = func(t readyTarget) bool { return t.isScan() }
 	for ctx.Err() == nil {
 		t, share, ok := shares.Next()
 		if !ok {
 			break
+		}
+		if t.isScan() {
+			rep, measured := r.scanTarget(ctx, t, share)
+			c.Targets, c.Measurements = append(c.Targets, rep), append(c.Measurements, measured...)
+			continue
 		}
 		rep, crash := r.fuzzTarget(ctx, t, share)
 		c.Targets = append(c.Targets, rep)
@@ -78,11 +84,22 @@ func (r *campaignRun) buildAll(ctx context.Context, targets []goTarget) (ready [
 	}
 	type built struct{ mod, bin, reason string }
 	bins := map[key]built{}
+	scans := map[string][]goTarget{}
+	for _, t := range targets {
+		if t.isScan() {
+			scans[t.dir()] = append(scans[t.dir()], t)
+		}
+	}
 	for _, t := range targets {
 		k := key{t.dir(), t.isFuzz()}
 		b, ok := bins[k]
 		if !ok {
-			b = r.buildTarget(ctx, t)
+			// A cached coverage map skips discovery, which would have written the drivers.
+			if err := r.writeDrivers(scans[t.dir()]); err != nil {
+				b.reason = "generating its sensitivity driver: " + err.Error()
+			} else {
+				b = r.buildTarget(ctx, t)
+			}
 			bins[k] = b
 		}
 		if b.reason != "" {

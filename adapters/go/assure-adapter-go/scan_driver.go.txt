@@ -1,0 +1,122 @@
+import (
+	assureJSON "encoding/json"
+	assureFmt "fmt"
+	assureOS "os"
+	assureSort "sort"
+	assureStrconv "strconv"
+	assureTesting "testing"
+)
+
+type assureScanPoint struct {
+	Name   string   `json:"name"`
+	Inputs []string `json:"inputs"`
+}
+
+type assureScanStep struct {
+	Input string `json:"input"`
+	Step  string `json:"step"`
+}
+
+func assureScanKeys(m map[string]float64) []string {
+	keys := []string{}
+	for k := range m {
+		keys = append(keys, k)
+	}
+	assureSort.Strings(keys)
+	return keys
+}
+
+func assureScanText(f float64) string { return assureStrconv.FormatFloat(f, 'g', -1, 64) }
+
+func assureScan(t *assureTesting.T, declare func() (map[string]map[string]float64, map[string]float64, func(map[string]float64) (map[string]float64, error))) {
+	file, err := assureOS.Create(assureOS.Getenv("ASSURE_SCAN_FILE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	emit := func(v interface{}) {
+		line, err := assureJSON.Marshal(v)
+		if err == nil {
+			_, err = file.Write(append(line, '\n'))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var points map[string]map[string]float64
+	var steps map[string]float64
+	var run func(map[string]float64) (map[string]float64, error)
+	if msg := assureScanCaught(func() { points, steps, run = declare() }); msg != "" {
+		emit(map[string]string{"error": msg})
+		return
+	}
+	if run == nil {
+		emit(map[string]string{"malformed": "its run function is nil"})
+		return
+	}
+	names := []string{}
+	for name := range points {
+		names = append(names, name)
+	}
+	assureSort.Strings(names)
+	inputs := assureScanKeys(steps)
+	header := struct {
+		Points []assureScanPoint `json:"points"`
+		Steps  []assureScanStep  `json:"steps"`
+	}{}
+	for _, name := range names {
+		header.Points = append(header.Points, assureScanPoint{name, assureScanKeys(points[name])})
+	}
+	for _, input := range inputs {
+		header.Steps = append(header.Steps, assureScanStep{input, assureScanText(steps[input])})
+	}
+	emit(header)
+	try := func(point map[string]float64, input string, delta float64) bool {
+		at := map[string]float64{}
+		for k, v := range point {
+			at[k] = v
+		}
+		if input != "" {
+			at[input] += delta
+		}
+		var out map[string]float64
+		var err error
+		msg := assureScanCaught(func() { out, err = run(at) })
+		if msg == "" && err != nil {
+			msg = assureFmt.Sprintf("error: %v", err)
+		}
+		if msg != "" {
+			emit(map[string]string{"error": msg})
+			return false
+		}
+		text := map[string]string{}
+		for k, v := range out {
+			text[k] = assureScanText(v)
+		}
+		emit(map[string]map[string]string{"outputs": text})
+		return true
+	}
+	for _, name := range names {
+		if !try(points[name], "", 0) {
+			return
+		}
+		if assureOS.Getenv("ASSURE_SCAN_BASE_ONLY") != "" {
+			continue
+		}
+		for _, input := range inputs {
+			try(points[name], input, steps[input])
+			try(points[name], input, -steps[input])
+		}
+		try(points[name], "", 0)
+	}
+}
+
+func assureScanCaught(f func()) (msg string) {
+	defer func() {
+		if p := recover(); p != nil {
+			msg = assureFmt.Sprintf("panic: %v", p)
+		}
+	}()
+	f()
+	return ""
+}

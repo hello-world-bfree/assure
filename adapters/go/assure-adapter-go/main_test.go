@@ -41,8 +41,8 @@ func TestDescribeConformsToProtocol(t *testing.T) {
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("describe invalid: %v %v", err, vs)
 	}
-	if v["protocol"] != float64(3) {
-		t.Fatalf("protocol = %v; describe must announce protocol 3, or an assure that expects 3 refuses this adapter as coming from another release", v["protocol"])
+	if v["protocol"] != float64(4) {
+		t.Fatalf("protocol = %v; describe must announce protocol 4, or an assure that expects 4 refuses this adapter as coming from another release", v["protocol"])
 	}
 	if c := v["claims"].([]any); len(c) != 1 || c[0] != "**/*.go" {
 		t.Fatalf("claims = %v", c)

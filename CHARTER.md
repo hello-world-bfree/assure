@@ -266,6 +266,15 @@ runs the targets that execute a line in the scope, wherever they are, in a copy 
 findings go to `<state dir>/fuzz/findings.json` and feed no objective either: its inputs are random
 on purpose.
 
+**Sensitivity** — a repository can declare a calculation with base points, a step for each input, and a
+run function. `assure fuzz` moves one input at a time up and down by its step, and reports the 3 largest
+changes to each output, plus every step that fails, as `sensitivity` findings. The size of a change is
+`|value − base| / max(|value|, |base|)`. `.assure/expected-sensitivity.yaml` (human-only) holds `{path,
+target, point, input, direction, rationale, approver}` entries, each with `fails: true` or with `output`
+and `max_change`. An expected failure, or a change no larger than its `max_change`, is not reported, and
+the next largest change takes its place. The summary names each entry that a completed scan did not
+produce. These findings feed no objective, and `assure evaluate` does not read the file.
+
 **Coverage resolution** — `coverage.resolution` evidence is LCOV with `FN` records.
 `.assure/coverage-resolutions.yaml` (human-only) holds `{path, function, resolution, rationale,
 approver}` entries, `resolution` one of `missing-test`, `missing-requirement`, `dead`, `deactivated`.
@@ -276,17 +285,17 @@ removable. "Verdict" is reserved for gate decisions (invariant 2).
 **Adapter protocol v0** — subprocess, JSON on stdin/stdout:
 
 ```
-assure-adapter-go describe            → {protocol:3, languages:["go"], claims:[..], patterns:{test:[..], generated:[..], fuzz_corpus:[..], config:[..]}, objectives:{<id>:{tool, fast?}}, reference?:"go", campaign?:true}
+assure-adapter-go describe            → {protocol:4, languages:["go"], claims:[..], patterns:{test:[..], generated:[..], fuzz_corpus:[..], config:[..]}, objectives:{<id>:{tool, fast?}}, reference?:"go", campaign?:true, sensitivity?:true}
 assure-adapter-go classify  <paths>   → {protocol:0, files:[{path, language, role}]}
 assure-adapter-go run <objective> --changed-from <ref> --out <dir> → {protocol:2, evidence:[{type, path}], tool_versions:{...}, pinned_by:{...}, environment?:{message}}
-assure-adapter-go campaign --scope <file> --budget <duration> --seed <uint64> --out <dir> --crashers <dir> [--coverage-cache <dir>] → {protocol:0, targets:[{name, path, found_by, status, seconds, runs, inputs?, reason?}], crashers:[{target, path, counterexample, reproduce, reproduced, seed?, file?, note?}], tool_versions:{...}, pinned_by:{...}, environment?:{message}}
+assure-adapter-go campaign --scope <file> --budget <duration> --seed <uint64> --out <dir> --crashers <dir> [--coverage-cache <dir>] → {protocol:1, targets:[{name, path, found_by, status, seconds, runs, inputs?, reason?, kind?, steps_run?, steps_declared?}], crashers:[{target, path, counterexample, reproduce, reproduced, seed?, file?, note?}], measurements:[{target, path, point, input, step, direction, outputs?:{<name>:{base, value}}, error?}], tool_versions:{...}, pinned_by:{...}, environment?:{message}}
 assure-adapter-go tools --root <dir>  → {protocol:2, tools:[{name, version, pinned_by, install}], environment?:{message}}
 assure-adapter-go reference          → Markdown (the testing reference named by describe.reference)
 ```
 
 Every response except `reference` is an object carrying an integer `protocol`, and each
-message is versioned on its own: `classify` and `campaign` carry `0`; `run` and `tools` carry `2`;
-`describe` carries `3`.
+message is versioned on its own: `classify` carries `0`, `campaign` carries `1`, `run` and `tools` carry `2`,
+and `describe` carries `4`.
 `assure` and its adapters are installed from the same release; a mismatch is an error naming both
 numbers.
 `pinned_by` maps each resolved tool to where its version was pinned (a repo-relative pin file, or

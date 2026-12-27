@@ -1,0 +1,8 @@
+- path: src/fees_sensitivity.py
+  target: fees_sensitivity
+  point: at_cap
+  input: amount
+  direction: up
+  output: fee
+  max_change: 0.2
+  rationale: The fee is capped at 500, so it stops growing here.

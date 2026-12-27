@@ -365,6 +365,17 @@ func evaluateReport(t *testing.T, c qcase, adapter string, env []string) (report
 
 func evaluatePrepared(t *testing.T, p preparedCase, env []string) (report, string) {
 	t.Helper()
+	data, out := evaluateJSON(t, p, env)
+	rep, err := parseReport(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep, fmt.Sprintf("assure evaluate output:\n%s\nreport:\n%s", out, data)
+}
+
+// evaluateJSON returns the report file and what assure evaluate printed.
+func evaluateJSON(t *testing.T, p preparedCase, env []string) ([]byte, string) {
+	t.Helper()
 	root, base, path, tools := p.root, p.base, p.path, p.tools
 	report := filepath.Join(t.TempDir(), "report.json")
 	cmd := exec.CommandContext(t.Context(), tools["assure"], "evaluate", "--changed-from", base, "--report", report, "--date", "2026-01-01")
@@ -382,11 +393,7 @@ func evaluatePrepared(t *testing.T, p preparedCase, env []string) (report, strin
 	if err != nil {
 		t.Fatalf("reading report: %v\n%s", err, out.String())
 	}
-	rep, err := parseReport(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rep, fmt.Sprintf("assure evaluate output:\n%s\nreport:\n%s", out.String(), data)
+	return data, out.String()
 }
 
 func TestCaseFilesAreNotHostFiles(t *testing.T) {

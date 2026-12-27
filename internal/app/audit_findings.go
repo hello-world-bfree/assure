@@ -42,16 +42,31 @@ type AuditFindings struct {
 }
 
 type AuditFinding struct {
-	ID        string     `json:"id"`
-	Kind      string     `json:"kind"`
-	Language  string     `json:"language"`
-	Path      string     `json:"path,omitempty"`
-	Line      int        `json:"line,omitempty"`
-	Level     core.Level `json:"level,omitempty"`
-	Detail    string     `json:"detail"`
-	Target    string     `json:"target,omitempty"`
-	Reproduce string     `json:"reproduce,omitempty"`
-	InputFile string     `json:"input_file,omitempty"`
+	ID          string            `json:"id"`
+	Kind        string            `json:"kind"`
+	Language    string            `json:"language"`
+	Path        string            `json:"path,omitempty"`
+	Line        int               `json:"line,omitempty"`
+	Level       core.Level        `json:"level,omitempty"`
+	Detail      string            `json:"detail"`
+	Target      string            `json:"target,omitempty"`
+	Reproduce   string            `json:"reproduce,omitempty"`
+	InputFile   string            `json:"input_file,omitempty"`
+	Sensitivity *AuditSensitivity `json:"sensitivity,omitempty"`
+}
+
+// AuditSensitivity holds the numbers as the target gave them. Error replaces the output fields.
+type AuditSensitivity struct {
+	Point        string  `json:"point"`
+	Input        string  `json:"input"`
+	Step         string  `json:"step"`
+	Direction    string  `json:"direction"`
+	Output       string  `json:"output,omitempty"`
+	Base         string  `json:"base,omitempty"`
+	Value        string  `json:"value,omitempty"`
+	Change       float64 `json:"change,omitempty"`
+	MedianChange float64 `json:"median_change,omitempty"`
+	Error        string  `json:"error,omitempty"`
 }
 
 type AuditScore struct {

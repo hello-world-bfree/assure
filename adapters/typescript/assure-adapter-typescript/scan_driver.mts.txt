@@ -1,0 +1,83 @@
+import { appendFileSync } from "node:fs";
+import { test } from "vitest";
+
+const file = process.env.ASSURE_SCAN_FILE!;
+const baseOnly = process.env.ASSURE_SCAN_BASE_ONLY === "1";
+const emit = (line: unknown) => appendFileSync(file, JSON.stringify(line) + "\n");
+const text = (e: any) => String(e?.message ? `${e.name ?? "Error"}: ${e.message}` : e) || "it failed without a message";
+const isObject = (v: any) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isNumeric = (v: any) => typeof v === "number" || typeof v === "bigint";
+
+// clone keeps run from changing the declaration through a nested object. An object with a class of its own
+// is passed as it is, because a copy could lose its methods.
+function clone(v: any, seen = new Map<any, any>()): any {
+  const proto = isObject(v) ? Object.getPrototypeOf(v) : undefined;
+  if (!Array.isArray(v) && proto !== Object.prototype && proto !== null) return v;
+  if (seen.has(v)) return seen.get(v);
+  const copy: any = Array.isArray(v) ? [] : Object.create(proto!);
+  seen.set(v, copy);
+  for (const [key, value] of Object.entries(v)) copy[key] = clone(value, seen);
+  return copy;
+}
+
+function malformed({ points, steps, run }: any): string {
+  if (!isObject(points)) return "it does not export an object named points";
+  if (!isObject(steps)) return "it does not export an object named steps";
+  if (typeof run !== "function") return "it does not export a function named run";
+  for (const [input, step] of Object.entries<any>(steps)) {
+    if (!isNumeric(step)) return `the step for "${input}" is a ${typeof step}, not a number`;
+  }
+  for (const [name, point] of Object.entries<any>(points)) {
+    if (!isObject(point)) return `the base point "${name}" is not an object`;
+    for (const [input, step] of Object.entries<any>(steps)) {
+      if (Object.hasOwn(point, input) && typeof point[input] !== typeof step) {
+        return `the base point "${name}" gives "${input}" as a ${typeof point[input]}, and its step is a ${typeof step}`;
+      }
+    }
+  }
+  return "";
+}
+
+test("assure sensitivity scan", async () => {
+  let declaration: any;
+  try {
+    declaration = await import(DECLARATION);
+  } catch (e) {
+    emit({ error: "it does not load: " + text(e) });
+    return;
+  }
+  const problem = malformed(declaration);
+  if (problem) {
+    emit({ malformed: problem });
+    return;
+  }
+  const { run } = declaration;
+  const points = Object.entries<any>(declaration.points);
+  const steps = Object.entries<any>(declaration.steps);
+  emit({
+    points: points.map(([name, point]) => ({ name, inputs: Object.keys(point) })),
+    steps: steps.map(([input, step]) => ({ input, step: String(step) })),
+  });
+  const attempt = async (point: any) => {
+    let line: any;
+    try {
+      const outputs = await run(point);
+      line = isObject(outputs)
+        ? { outputs: Object.fromEntries(Object.entries(outputs).map(([k, v]) => [k, String(v)])) }
+        : { error: "run did not return an object of outputs" };
+    } catch (e) {
+      line = { error: text(e) };
+    }
+    emit(line);
+    return !line.error;
+  };
+  for (const [, point] of points) {
+    if (!(await attempt(clone({ ...point })))) return;
+    if (baseOnly) continue;
+    for (const [input, step] of steps) {
+      await attempt(clone({ ...point, [input]: point[input] + step }));
+      await attempt(clone({ ...point, [input]: point[input] - step }));
+    }
+    await attempt(clone({ ...point }));
+  }
+});

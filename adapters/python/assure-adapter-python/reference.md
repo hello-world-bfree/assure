@@ -10,6 +10,7 @@ skill; this file covers only what is specific to Python.
 - [Generators and assertions](#generators-and-assertions)
 - [Fuzz files (`VER-ROBUST-FUZZ`)](#fuzz-files-ver-robust-fuzz)
 - [Campaigns (`assure fuzz`)](#campaigns-assure-fuzz)
+- [Sensitivity targets (`assure fuzz`)](#sensitivity-targets-assure-fuzz)
 - [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
 - [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
 
@@ -180,6 +181,61 @@ or the `.git` directory fails there and is reported as already failing.
 
 To turn a crasher into a regression test, add the counterexample's values to the property as an
 `@example`. For a state machine, write a test that makes the calls the counterexample lists.
+
+## Sensitivity targets (`assure fuzz`)
+
+A sensitivity target finds the inputs where a small step changes a result far more than other steps do,
+such as a cap, a rounding boundary, or an off-by-one in a date window. It is a file named
+`*_sensitivity.py`:
+
+```python
+from decimal import Decimal
+
+from fees import fee
+
+POINTS = {
+    "below_cap": {"amount": Decimal("24999"), "rate": Decimal("0.02"), "currency": "USD"},
+    "small": {"amount": Decimal("100"), "rate": Decimal("0.02"), "currency": "USD"},
+}
+
+STEPS = {"amount": Decimal("1"), "rate": Decimal("0.0001")}
+
+
+def run(point):
+    return {"fee": fee(point["amount"], point["rate"], point["currency"])}
+```
+
+- `POINTS` names the base points. A campaign runs each one, then moves one input at a time up and down by
+  its step, then runs the base point again.
+- `STEPS` gives a positive `int`, `float`, or `Decimal` for each input to move. Python adds the step to the
+  input, so a `Decimal` input needs a `Decimal` or `int` step. An input without a step keeps its base value
+  and can have any type.
+- `run` returns a dict of named numbers. An exception at a step is reported; at a base point, it stops the
+  target. A target whose base point gives other outputs the second time is not reported on, so `run` must
+  not read the clock or a random source. A clock that did not move between the two runs, such as a time in
+  whole seconds, is not noticed.
+- Each run gets its own deep copy of the point.
+
+Choose the points and steps so that a jump shows:
+
+- Put a base point within one step of each boundary the code has. A jump between two steps is not seen.
+- Pick steps that change the outputs by similar amounts. All steps of an output are ranked together, so
+  one coarse step hides the others.
+- Include a point far from any boundary. The median change is what a jump is compared with.
+
+The 3 largest changes to each output are reported even when the code is right, so compare a change's
+`change` with its `median_change`. A human records a jump that is meant to be there in
+`expected-sensitivity.yaml`.
+
+The file is imported as pytest imports a test file, but without pytest: `conftest.py`, fixtures, and the
+`pythonpath` option do not apply. The unit and its `src/` are on the path. Lines run while the file is
+imported do not count as reaching the scope. Without `pytest-cov` and `coverage`, a campaign runs only the
+declarations named after a scoped file: for `fees.py`, `fees_sensitivity.py` in the places that hold its
+[fuzz file](#fuzz-files-ver-robust-fuzz).
+
+Every `*_sensitivity.py` has the role `test`, so it is not mutated and needs no coverage. Rename a module
+of your application that has such a name. A `test_*_sensitivity.py` is an ordinary test file, not a
+declaration.
 
 ## Mutation (`VER-MUTATION-CHANGED`)
 

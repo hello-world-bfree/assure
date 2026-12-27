@@ -20,24 +20,26 @@ import (
 var reference []byte
 
 type describe struct {
-	Protocol   int                 `json:"protocol"`
-	Languages  []string            `json:"languages"`
-	Claims     []string            `json:"claims"`
-	Patterns   map[string][]string `json:"patterns"`
-	Objectives map[string]any      `json:"objectives"`
-	Reference  string              `json:"reference"`
-	Campaign   bool                `json:"campaign,omitempty"`
+	Protocol    int                 `json:"protocol"`
+	Languages   []string            `json:"languages"`
+	Claims      []string            `json:"claims"`
+	Patterns    map[string][]string `json:"patterns"`
+	Objectives  map[string]any      `json:"objectives"`
+	Reference   string              `json:"reference"`
+	Campaign    bool                `json:"campaign,omitempty"`
+	Sensitivity bool                `json:"sensitivity,omitempty"`
 }
 
 var description = describe{
-	Protocol:  3,
-	Reference: "python",
-	Campaign:  true,
-	Languages: []string{"python"},
-	Claims:    []string{"**/*.py", "**/*.pyi"},
+	Protocol:    4,
+	Reference:   "python",
+	Campaign:    true,
+	Sensitivity: true,
+	Languages:   []string{"python"},
+	Claims:      []string{"**/*.py", "**/*.pyi"},
 	Patterns: map[string][]string{
 		"generated": {"**/*.pyi"},
-		"test":      {"**/test_*.py", "**/*_test.py", "**/conftest.py"},
+		"test":      {"**/test_*.py", "**/*_test.py", "**/conftest.py", "**/*" + declarationSuffix},
 		"config": {
 			"**/pyproject.toml", "**/uv.lock", "**/pytest.ini", "**/setup.cfg", "**/tox.ini",
 			"**/.coveragerc",

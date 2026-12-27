@@ -169,17 +169,19 @@ func decodeCampaign(t *testing.T, raw []byte) campaignResult {
 		t.Fatalf("campaign response invalid: %v %v\n%s", err, vs, raw)
 	}
 	res := campaignResult{targets: map[string]adapterproto.CampaignTarget{}, crashers: map[string]adapterproto.Crasher{}}
+	type id struct{ path, name string }
+	seen := map[id]bool{}
 	if err := json.Unmarshal(raw, &res.Campaign); err != nil {
 		t.Fatal(err)
 	}
 	for _, x := range res.Targets {
-		if _, dup := res.targets[x.Name]; dup {
-			t.Fatalf("target %s is listed twice; assure rejects such a response", x.Name)
+		if seen[id{x.Path, x.Name}] {
+			t.Fatalf("target %s in %s is listed twice; assure rejects such a response", x.Name, x.Path)
 		}
 		if x.FoundBy != "coverage" {
 			t.Errorf("%s: found_by %q; Go coverage ships with the toolchain, so targets are never paired by name", x.Name, x.FoundBy)
 		}
-		res.targets[x.Name] = x
+		seen[id{x.Path, x.Name}], res.targets[x.Name] = true, x
 	}
 	for _, x := range res.Crashers {
 		if _, dup := res.crashers[x.Target]; dup {

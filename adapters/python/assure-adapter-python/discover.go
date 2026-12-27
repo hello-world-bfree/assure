@@ -112,23 +112,24 @@ func (l campaignLog) inputs() (total int64, ok bool) {
 	return total, ok
 }
 
-// pyTarget is a property. A parameterized one is a single target.
+// pyTarget is a property or a sensitivity declaration. A parameterized property is a single target.
 type pyTarget struct {
 	u          *campaignUnit
 	path, name string
 	foundBy    string
-	near       bool // beside a scoped file, or paired with one by name
+	kind       string // as in the campaign response
+	near       bool   // beside a scoped file, or paired with one by name
 }
 
 func (t pyTarget) report(status, reason string) adapterproto.CampaignTarget {
-	return adapterproto.CampaignTarget{Name: t.name, Path: t.path, FoundBy: t.foundBy, Status: status, Reason: reason}
+	return adapterproto.CampaignTarget{Name: t.name, Path: t.path, Kind: t.kind, FoundBy: t.foundBy, Status: status, Reason: reason}
 }
 
 func (t pyTarget) file() string { return filepath.Join(t.u.root, filepath.FromSlash(t.path)) }
 
 const lateDiscovery = "the budget ended before target discovery had finished"
 
-// discover returns the properties to fuzz, and those whose outcome is already known.
+// discover returns the targets to run, and those whose outcome is already known.
 func (u *campaignUnit) discover(ctx context.Context, ca adapterkit.CampaignArgs, sources []string) (ready []pyTarget, settled []adapterproto.CampaignTarget, err error) {
 	unit := adapterkit.RelSlash(u.c.root, u.orig)
 	foundBy := "coverage"
@@ -139,6 +140,12 @@ func (u *campaignUnit) discover(ctx context.Context, ca adapterkit.CampaignArgs,
 		if covered, settled, err = u.gather(ctx); err != nil {
 			return nil, nil, err
 		}
+		files, err := u.declarations()
+		if err != nil {
+			return nil, nil, err
+		}
+		scans, unscanned := u.firstScans(ctx, foundBy, files)
+		covered, settled = append(covered, scans...), append(settled, unscanned...)
 		if len(settled) == 0 {
 			if err := adapterkit.WriteCoverage(ca.CoverageCache, unit, covered); err != nil {
 				return nil, nil, err
@@ -149,15 +156,18 @@ func (u *campaignUnit) discover(ctx context.Context, ca adapterkit.CampaignArgs,
 		if covered, settled, err = u.pairByName(ctx, sources); err != nil {
 			return nil, nil, err
 		}
+		scans, unscanned := u.firstScans(ctx, foundBy, u.declarationsByName(sources))
+		covered, settled = append(covered, scans...), append(settled, unscanned...)
 	}
 	var paired []string
 	for _, s := range sources {
 		paired = append(paired, fuzzFiles(u.c.root, u.orig, s)...)
+		paired = append(paired, declarationFiles(u.c.root, u.orig, s)...)
 	}
 	for _, c := range covered {
-		t := pyTarget{u: u, path: c.Path, name: c.Name, foundBy: foundBy, near: ca.Scope.Beside(c.Path) || slices.Contains(paired, c.Path)}
+		t := pyTarget{u: u, path: c.Path, name: c.Name, foundBy: foundBy, kind: c.Kind, near: ca.Scope.Beside(c.Path) || slices.Contains(paired, c.Path)}
 		switch {
-		case foundBy == "coverage" && !c.Reaches(ca.Scope):
+		case foundBy == "coverage" && !c.LinesUnknown && !c.Reaches(ca.Scope):
 		case c.Failure != "":
 			settled = append(settled, t.report("failing", c.Failure))
 		default:
@@ -169,9 +179,9 @@ func (u *campaignUnit) discover(ctx context.Context, ca adapterkit.CampaignArgs,
 
 // gather runs every property of the unit once with the fixed seed, recording the lines each runs.
 func (u *campaignUnit) gather(ctx context.Context) ([]adapterkit.CoveredTarget, []adapterproto.CampaignTarget, error) {
-	rc, data := filepath.Join(u.dir, "coveragerc"), filepath.Join(u.dir, "coverage.data")
-	// Coverage's default core on Python 3.14 does not support contexts.
-	if err := os.WriteFile(rc, []byte("[run]\nbranch = False\ncore = ctrace\nsource =\n    "+u.unit+"\n"), 0o644); err != nil {
+	data := filepath.Join(u.dir, "coverage.data")
+	rc, err := u.coverageConfig()
+	if err != nil {
 		return nil, nil, err
 	}
 	covered, settled, ids, err := u.runOnce(ctx, "coverage", []string{"COVERAGE_FILE=" + data},
@@ -189,6 +199,13 @@ func (u *campaignUnit) gather(ctx context.Context) ([]adapterkit.CoveredTarget, 
 		return nil, settled, nil
 	}
 	return covered, settled, nil
+}
+
+// coverageConfig writes the configuration of discovery runs.
+func (u *campaignUnit) coverageConfig() (string, error) {
+	rc := filepath.Join(u.dir, "coveragerc")
+	// Coverage's default core on Python 3.14 does not support contexts.
+	return rc, os.WriteFile(rc, []byte("[run]\nbranch = False\ncore = ctrace\nsource =\n    "+u.unit+"\n"), 0o644)
 }
 
 func (u *campaignUnit) pairByName(ctx context.Context, sources []string) ([]adapterkit.CoveredTarget, []adapterproto.CampaignTarget, error) {
@@ -239,7 +256,7 @@ func (u *campaignUnit) runOnce(ctx context.Context, foundBy string, env []string
 		}
 	}
 	for _, b := range u.brokenFiles(log) {
-		settled = append(settled, pyTarget{path: b.File, name: collectionCase, foundBy: foundBy}.report("not-run", "its file does not collect: "+adapterkit.CapText([]byte(b.Text))))
+		settled = append(settled, pyTarget{path: b.File, name: collectionCase, foundBy: foundBy}.report("not-run", "its file does not collect: "+adapterkit.CapText([]byte(u.withoutCopy(b.Text)))))
 	}
 	ids = map[string]targetKey{}
 	var order []targetKey
@@ -315,17 +332,17 @@ func (u *campaignUnit) brokenFiles(log campaignLog) []campaignEvent {
 	return out
 }
 
-// addLines fills in the source lines each target ran, from the coverage data's test contexts.
-func (u *campaignUnit) addLines(ctx context.Context, data string, covered []adapterkit.CoveredTarget, ids map[string]targetKey) error {
+// sourceContexts gives the lines that ran in each source file of the unit, by coverage context.
+func (u *campaignUnit) sourceContexts(ctx context.Context, data string) (map[string]map[string][]int, error) {
 	files, err := unitFiles(u.c.root, u.c.top, u.orig)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	source := map[string]bool{}
 	for _, f := range files {
 		role, _, err := classify(f)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		source[f] = role == "source"
 	}
@@ -335,18 +352,29 @@ func (u *campaignUnit) addLines(ctx context.Context, data string, covered []adap
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("reading discovery coverage: %w: %s", err, adapterkit.CapText(stderr.Bytes()))
+		return nil, fmt.Errorf("reading discovery coverage: %w: %s", err, adapterkit.CapText(stderr.Bytes()))
 	}
 	var out map[string]map[string]map[string][]int
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
-		return fmt.Errorf("reading discovery coverage: %w", err)
+		return nil, fmt.Errorf("reading discovery coverage: %w", err)
+	}
+	ran := map[string]map[string][]int{}
+	for name, contexts := range out[data] {
+		if rel := relTo(u.root, name); source[rel] {
+			ran[rel] = contexts
+		}
+	}
+	return ran, nil
+}
+
+// addLines fills in the source lines each target ran, from the coverage data's test contexts.
+func (u *campaignUnit) addLines(ctx context.Context, data string, covered []adapterkit.CoveredTarget, ids map[string]targetKey) error {
+	files, err := u.sourceContexts(ctx, data)
+	if err != nil {
+		return err
 	}
 	lines := map[targetKey]map[string][]int{}
-	for name, contexts := range out[data] {
-		rel := relTo(u.root, name)
-		if !source[rel] {
-			continue
-		}
+	for rel, contexts := range files {
 		for context, ran := range contexts {
 			// pytest-cov names a context <node id>|<phase>, and a parameter in the id can hold a "|".
 			i := strings.LastIndex(context, "|")

@@ -64,8 +64,58 @@ time. It changes no verdict and writes nothing to the work tree outside assure's
 3. For each crasher, run the `reproduce` command from the findings file, whose path is on the last
    line. The failing input stays in the state directory until you delete it.
 
+4. For each `sensitivity` finding, decide whether the jump is meant to be there. See
+   [the next section](#find-jumps-in-a-calculation).
+
 The exit status is 0 even when a target crashed, 1 when a language could not be fuzzed, and 2 for a
 usage or manifest error.
+
+## Find jumps in a calculation
+
+A sensitivity target moves each input of a calculation up and down by a small step. `assure fuzz` reports
+the steps that change an output the most, which is where a cap, a rounding boundary, or an off-by-one
+shows.
+
+1. Write a target beside the calculation, as the "Sensitivity targets" section of the language's reference
+   shows:
+
+   ```sh
+   assure reference go
+   ```
+
+2. Run it by naming the file that holds the calculation:
+
+   ```sh
+   assure fuzz internal/fees/fees.go --budget 30s
+   ```
+
+3. Read the findings, largest change first:
+
+   ```sh
+   jq -r '[.findings[] | select(.kind == "sensitivity")] | sort_by(-(.sensitivity.change // 3))[] | .detail' \
+     .assure/state/fuzz/findings.json
+   ```
+
+   Each output has up to 3, even when the code is right. A jump is a change far larger than the median.
+
+4. Fix a jump that should not be there. Record one that should in `expected-sensitivity.yaml`, beside
+   `coverage-resolutions.yaml`, and the next campaign leaves it out:
+
+   ```yaml
+   - path: <the finding's path>
+     target: <the finding's target>
+     point: below_cap
+     input: amount
+     direction: up
+     output: fee
+     max_change: 0.2
+     rationale: The fee is capped at 500, so it stops growing here.
+     approver: your name
+   ```
+
+   A rationale needs at least 20 characters. A change larger than `max_change` is reported again. For a
+   step that is meant to fail, write `fails: true` instead of `output` and `max_change`. The summary
+   names an entry that no longer matches anything.
 
 ## User-level manifests
 
@@ -83,7 +133,7 @@ the work tree.
    The path is `~/.config/assure/repos/<origin>/assurance.yaml`, where `<origin>` is the `origin`
    URL without scheme, user, port, or `.git`: `github.com/org/repo`. Every clone and worktree with
    that origin uses it. To use it for a fork as well, list the fork's URL under `match:`.
-   `waivers.yaml` and `coverage-resolutions.yaml` go beside it. Run state goes under each
+   `waivers.yaml`, `coverage-resolutions.yaml`, and `expected-sensitivity.yaml` go beside it. Run state goes under each
    worktree's git directory, at `.git/assure/state/` in the main worktree.
 
    When the repository has its own `assurance.yaml`, that one is used and assure warns that the

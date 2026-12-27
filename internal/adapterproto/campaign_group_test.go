@@ -157,7 +157,7 @@ const holdsStdout = `(echo > child.ready; exec sleep 60) 2>/dev/null &
 echo $! > child.pid; await child.ready
 `
 
-const crashedCampaign = `{"protocol":0,"targets":[{"name":"FuzzDecode","path":"a/x_test.go","found_by":"coverage","status":"ran","seconds":1.5,"runs":1,"inputs":7}],"crashers":[{"target":"FuzzDecode","path":"a/x_test.go","counterexample":"{","reproduce":"go test ./a","reproduced":true,"seed":"9"}],"tool_versions":{"go":"go1.27.5"},"pinned_by":{"go":"go.mod"}}`
+const crashedCampaign = `{"protocol":1,"targets":[{"name":"FuzzDecode","path":"a/x_test.go","found_by":"coverage","status":"ran","seconds":1.5,"runs":1,"inputs":7}],"crashers":[{"target":"FuzzDecode","path":"a/x_test.go","counterexample":"{","reproduce":"go test ./a","reproduced":true,"seed":"9"}],"measurements":[],"tool_versions":{"go":"go1.27.5"},"pinned_by":{"go":"go.mod"}}`
 
 func runHoldingStdout(t *testing.T, script string, timeout time.Duration) (string, Campaign, error) {
 	t.Helper()
@@ -173,6 +173,7 @@ func requireCrashedCampaign(t *testing.T, got Campaign, err error) {
 	want := Campaign{
 		Targets:      []CampaignTarget{{Name: "FuzzDecode", Path: "a/x_test.go", FoundBy: "coverage", Status: "ran", Seconds: 1.5, Runs: 1, Inputs: &inputs}},
 		Crashers:     []Crasher{{Target: "FuzzDecode", Path: "a/x_test.go", Counterexample: "{", Reproduce: "go test ./a", Reproduced: true, Seed: "9"}},
+		Measurements: []Measurement{},
 		ToolVersions: map[string]string{"go": "go1.27.5"},
 		PinnedBy:     map[string]string{"go": "go.mod"},
 	}
@@ -196,8 +197,8 @@ func TestCampaignKeepsTheResponseWhenTheTimeoutPassesAfterTheExit(t *testing.T) 
 func TestCampaignStillFailsWhenAChildHoldsStdout(t *testing.T) {
 	cases := map[string]struct{ script, want string }{
 		"non-zero exit":      {"echo '" + crashedCampaign + "'; echo adapter-broke >&2; exit 3", "adapter-broke"},
-		"schema violation":   {`echo '{"protocol":0,"targets":[]}'`, "violates the protocol"},
-		"truncated response": {`printf '%s' '{"protocol":0,"targets":['`, "assure-adapter-go campaign"},
+		"schema violation":   {`echo '{"protocol":1,"targets":[]}'`, "violates the protocol"},
+		"truncated response": {`printf '%s' '{"protocol":1,"targets":['`, "assure-adapter-go campaign"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

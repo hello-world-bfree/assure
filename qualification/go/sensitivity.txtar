@@ -1,0 +1,97 @@
+An off-by-one window boundary that no fuzz target catches and a sensitivity target ranks first. The
+opening balance is owed on the days before the payment, but the code also counts the day of the
+payment, so that day is counted twice. The fuzz target runs both comparisons and passes, because a
+larger payment still never raises the average. The tests use a payment after the period and one well
+inside it, and no exact value for the second. The extra day drops out when the payment moves from the
+last day to after the period, so the average falls by about 3 percent there. Every other step moves it
+by less than 0.1 percent.
+
+-- base/assurance.yaml --
+version: 0
+catalog: v0
+languages: [go]
+default_level: B
+components:
+  - path: p/**
+    level: B
+    inputs: true
+-- base/go.mod --
+module example.com/q
+
+go 1.27
+-- base/p/p.go --
+package p
+
+func Double(x int) int { return 2 * x }
+-- head/p/average.go --
+package p
+
+// AverageDailyBalance is the mean of the balance owed on each day of a billing period of days days,
+// numbered from 0. The opening balance is owed on the days before paidOn. From paidOn, the opening
+// balance less the payment is owed. A payment after the period does not count.
+func AverageDailyBalance(opening, payment, paidOn, days int) float64 {
+	sum := 0
+	for day := range days {
+		if day <= paidOn {
+			sum += opening
+		}
+		if day >= paidOn {
+			sum += opening - payment
+		}
+	}
+	return float64(sum) / float64(days)
+}
+-- head/p/average_test.go --
+package p
+
+import "testing"
+
+func TestPaymentAfterThePeriodDoesNotCount(t *testing.T) {
+	if got := AverageDailyBalance(1000, 600, 30, 30); got != 1000 {
+		t.Errorf("average = %g, want 1000", got)
+	}
+}
+
+func TestPaymentLowersTheAverage(t *testing.T) {
+	if got := AverageDailyBalance(1000, 600, 10, 30); got <= 400 || got >= 1000 {
+		t.Errorf("average = %g, want it between 400 and 1000", got)
+	}
+}
+
+func FuzzLargerPaymentNeverRaisesTheAverage(f *testing.F) {
+	f.Add(uint16(1000), uint16(100), uint16(50), uint8(10))
+	f.Add(uint16(1000), uint16(0), uint16(1), uint8(29))
+	f.Add(uint16(1000), uint16(100), uint16(0), uint8(30))
+	f.Fuzz(func(t *testing.T, opening, payment, more uint16, paidOn uint8) {
+		small := AverageDailyBalance(int(opening), int(payment), int(paidOn), 30)
+		large := AverageDailyBalance(int(opening), int(payment)+int(more), int(paidOn), 30)
+		if large > small {
+			t.Fatalf("paying %d more on day %d raises the average from %g to %g", more, paidOn, small, large)
+		}
+	})
+}
+-- head/p/average_sensitivity_test.go --
+package p
+
+func SensitivityAverageDailyBalance() (points map[string]map[string]float64, steps map[string]float64, run func(map[string]float64) (map[string]float64, error)) {
+	points = map[string]map[string]float64{
+		"last_day":   {"payment": 10, "paid_on": 29},
+		"mid_period": {"payment": 10, "paid_on": 10},
+	}
+	steps = map[string]float64{"payment": 1, "paid_on": 1}
+	run = func(p map[string]float64) (map[string]float64, error) {
+		return map[string]float64{"average": AverageDailyBalance(1000, int(p["payment"]), int(p["paid_on"]), 30)}, nil
+	}
+	return points, steps, run
+}
+-- head.msg --
+feat(p): add AverageDailyBalance
+-- expect.json --
+{
+  "objectives": [
+    {"objective": "VER-COVERAGE-RESOLUTION", "language": "go", "status": "pass"},
+    {"objective": "VER-MUTATION-CHANGED", "language": "go", "status": "pass"},
+    {"objective": "VER-ROBUST-FUZZ", "language": "go", "status": "pass"},
+    {"objective": "VER-TESTS-PASS", "language": "go", "status": "pass"}
+  ]
+}

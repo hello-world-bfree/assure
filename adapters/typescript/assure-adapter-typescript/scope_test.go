@@ -268,7 +268,7 @@ func TestScopedMutateEntriesAreWholeSourceFiles(t *testing.T) {
 		var sel, want []string
 		files := map[string]string{}
 		for j := range rapid.IntRange(0, 6).Draw(rt, "files") {
-			kind := rapid.SampledFrom([]string{"source", "generated-header", "declaration", "test", "config"}).Draw(rt, "kind")
+			kind := rapid.SampledFrom([]string{"source", "generated-header", "declaration", "test", "sensitivity", "config"}).Draw(rt, "kind")
 			name, body := fmt.Sprintf("src/f%d_%d.ts", iter, j), "export const x = 1;\n"
 			switch kind {
 			case "generated-header":
@@ -277,6 +277,8 @@ func TestScopedMutateEntriesAreWholeSourceFiles(t *testing.T) {
 				name = fmt.Sprintf("src/f%d_%d.d.ts", iter, j)
 			case "test":
 				name = fmt.Sprintf("src/f%d_%d.test.ts", iter, j)
+			case "sensitivity":
+				name = fmt.Sprintf("src/f%d_%d.sensitivity.ts", iter, j)
 			case "config":
 				name = fmt.Sprintf("d%d_%d/vitest.config.ts", iter, j)
 			}

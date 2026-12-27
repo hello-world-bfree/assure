@@ -20,21 +20,23 @@ import (
 var reference []byte
 
 type describe struct {
-	Protocol   int                 `json:"protocol"`
-	Languages  []string            `json:"languages"`
-	Claims     []string            `json:"claims"`
-	Patterns   map[string][]string `json:"patterns"`
-	Objectives map[string]any      `json:"objectives"`
-	Reference  string              `json:"reference"`
-	Campaign   bool                `json:"campaign,omitempty"`
+	Protocol    int                 `json:"protocol"`
+	Languages   []string            `json:"languages"`
+	Claims      []string            `json:"claims"`
+	Patterns    map[string][]string `json:"patterns"`
+	Objectives  map[string]any      `json:"objectives"`
+	Reference   string              `json:"reference"`
+	Campaign    bool                `json:"campaign,omitempty"`
+	Sensitivity bool                `json:"sensitivity,omitempty"`
 }
 
 var description = describe{
-	Protocol:  3,
-	Reference: "go",
-	Campaign:  true,
-	Languages: []string{"go"},
-	Claims:    []string{"**/*.go"},
+	Protocol:    4,
+	Reference:   "go",
+	Campaign:    true,
+	Sensitivity: true,
+	Languages:   []string{"go"},
+	Claims:      []string{"**/*.go"},
 	Patterns: map[string][]string{
 		"test":        {"**/*_test.go"},
 		"fuzz_corpus": {"**/testdata/fuzz/**"},

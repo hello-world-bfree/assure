@@ -18,7 +18,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-const emptyCampaign = `{"protocol":0,"targets":[],"crashers":[],"tool_versions":{"go":"go1.27.5"},"pinned_by":{}}`
+const emptyCampaign = `{"protocol":1,"targets":[],"crashers":[],"measurements":[],"tool_versions":{"go":"go1.27.5"},"pinned_by":{}}`
 
 var campaignReq = CampaignRequest{Scope: "scope.json", Budget: time.Second, Seed: 1, Out: "out", Crashers: "crashers"}
 
@@ -76,6 +76,12 @@ func campaignBody(c Campaign) map[string]any {
 		if tg.Inputs != nil {
 			m["inputs"] = *tg.Inputs
 		}
+		if tg.Kind != "" {
+			m["kind"] = tg.Kind
+			if tg.Status == "ran" {
+				m["steps_run"], m["steps_declared"] = tg.StepsRun, tg.StepsDeclared
+			}
+		}
 		targets = append(targets, m)
 	}
 	crashers := []any{}
@@ -88,7 +94,22 @@ func campaignBody(c Campaign) map[string]any {
 		}
 		crashers = append(crashers, m)
 	}
-	body := map[string]any{"protocol": 0, "targets": targets, "crashers": crashers, "tool_versions": c.ToolVersions, "pinned_by": c.PinnedBy}
+	measurements := []any{}
+	for _, s := range c.Measurements {
+		m := map[string]any{"target": s.Target, "path": s.Path, "point": s.Point, "input": s.Input, "step": s.Step, "direction": s.Direction}
+		if s.Error != "" {
+			m["error"] = s.Error
+		}
+		if s.Outputs != nil {
+			outputs := map[string]any{}
+			for name, o := range s.Outputs {
+				outputs[name] = map[string]any{"base": o.Base, "value": o.Value}
+			}
+			m["outputs"] = outputs
+		}
+		measurements = append(measurements, m)
+	}
+	body := map[string]any{"protocol": 1, "targets": targets, "crashers": crashers, "measurements": measurements, "tool_versions": c.ToolVersions, "pinned_by": c.PinnedBy}
 	if c.Untracked != nil {
 		body["untracked"] = c.Untracked
 	}
@@ -131,19 +152,82 @@ func crasherFor(t *rapid.T, tg CampaignTarget) Crasher {
 	}
 }
 
+// finiteNumber mixes in text a float64 would change, and exponents at and below its range.
+var finiteNumber = rapid.OneOf(
+	rapid.StringMatching(`-?(0|[1-9][0-9]{0,30})(\.[0-9]{1,20})?([eE][+-]?[0-9]{1,2})?`),
+	rapid.SampledFrom([]string{"0", "-0.00", "1.7976931348623157e308", "-1.7976931348623157E+308", "1e-400"}),
+)
+
+var positiveNumber = rapid.OneOf(
+	rapid.StringMatching(`[1-9][0-9]{0,20}(\.[0-9]{1,20})?([eE][+-]?[0-9]{1,2})?`),
+	rapid.StringMatching(`0\.[0-9]{0,10}[1-9]`),
+)
+
+var overflowingNumber = rapid.SampledFrom([]string{"1e400", "-1e400", "1.8e308", "9E+999999999999", "1" + strings.Repeat("0", 400)})
+
+func measurementFor(t *rapid.T, tg CampaignTarget, point, input, direction string) Measurement {
+	m := Measurement{Target: tg.Name, Path: tg.Path, Point: point, Input: input, Step: positiveNumber.Draw(t, "step"), Direction: direction}
+	if rapid.Bool().Draw(t, "step failed") {
+		m.Error = "division by zero"
+		return m
+	}
+	m.Outputs = map[string]OutputChange{}
+	for _, name := range rapid.SliceOfNDistinct(rapid.SampledFrom([]string{"fee", "balance", "days"}), 1, 3, rapid.ID[string]).Draw(t, "outputs") {
+		m.Outputs[name] = OutputChange{Base: finiteNumber.Draw(t, "base"), Value: finiteNumber.Draw(t, "value")}
+	}
+	return m
+}
+
+var (
+	stepPoints     = []string{"month_end", "at_cap"}
+	stepInputs     = []string{"rate", "days"}
+	stepDirections = []string{"up", "down"}
+)
+
+// measured turns tg into a sensitivity target that ran, with some of the steps these names allow.
+func measured(t *rapid.T, tg CampaignTarget) (CampaignTarget, []Measurement) {
+	var all []Measurement
+	for _, point := range stepPoints {
+		for _, input := range stepInputs {
+			for _, direction := range stepDirections {
+				all = append(all, measurementFor(t, tg, point, input, direction))
+			}
+		}
+	}
+	ms := rapid.Permutation(all).Draw(t, "steps")[:rapid.IntRange(1, len(all)).Draw(t, "steps run")]
+	tg.Status, tg.Reason, tg.Runs, tg.Inputs, tg.Kind = "ran", "", 1, nil, "sensitivity"
+	tg.StepsRun = len(ms)
+	tg.StepsDeclared = len(ms) + rapid.IntRange(0, 5).Draw(t, "steps left")
+	return tg, ms
+}
+
 func targetKey(t CampaignTarget) string { return t.Path + " " + t.Name }
 
 var campaignCase = rapid.Custom(func(t *rapid.T) Campaign {
 	c := Campaign{
 		Targets:      rapid.SliceOfNDistinct(targetGen, 0, 6, targetKey).Draw(t, "targets"),
 		Crashers:     []Crasher{},
+		Measurements: []Measurement{},
 		ToolVersions: map[string]string{"go": "go1.27.5"},
 		PinnedBy:     map[string]string{},
 	}
-	for _, tg := range c.Targets {
+	for i, tg := range c.Targets {
+		if rapid.Bool().Draw(t, "sensitivity target") {
+			if tg.Status != "ran" {
+				c.Targets[i].Kind = "sensitivity"
+				continue
+			}
+			var ms []Measurement
+			c.Targets[i], ms = measured(t, tg)
+			c.Measurements = append(c.Measurements, ms...)
+			continue
+		}
 		if tg.Status == "ran" && rapid.Bool().Draw(t, "crashes") {
 			c.Crashers = append(c.Crashers, crasherFor(t, tg))
 		}
+	}
+	if len(c.Measurements) > 0 {
+		c.Measurements = rapid.Permutation(c.Measurements).Draw(t, "measurement order")
 	}
 	if rapid.Bool().Draw(t, "pinned") {
 		c.PinnedBy["go"] = "mise.local.toml"
@@ -165,7 +249,7 @@ func TestRunCampaignDecodesTheResponse(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		want := campaignCase.Draw(rt, "campaign")
 		if rapid.Bool().Draw(rt, "environment") {
-			want = Campaign{Targets: []CampaignTarget{}, Crashers: []Crasher{}, ToolVersions: map[string]string{}, PinnedBy: map[string]string{}, Environment: &Environment{Message: "go is not on PATH"}}
+			want = Campaign{Targets: []CampaignTarget{}, Crashers: []Crasher{}, Measurements: []Measurement{}, ToolVersions: map[string]string{}, PinnedBy: map[string]string{}, Environment: &Environment{Message: "go is not on PATH"}}
 		}
 		got, err := respondCampaign(rt, resp, dir, want)
 		if err != nil {
@@ -181,6 +265,23 @@ func TestRunCampaignRejectsInconsistentResponses(t *testing.T) {
 	resp := respondingAdapter(t, "")
 	dir := t.TempDir()
 	ran := CampaignTarget{Name: "FuzzBad", Path: "a/x_test.go", FoundBy: "coverage", Status: "ran", Runs: 1}
+	scan := CampaignTarget{Name: "fees_sensitivity", Path: "a/fees_sensitivity.py", FoundBy: "name"}
+	// A wrong step count is also refused, so naming the target would not show that this rule caught it.
+	const notScanned = `"fees_sensitivity" in a/fees_sensitivity.py is not a sensitivity target that ran`
+	// scanned adds a consistent scan, then lets spoil break one thing about it.
+	scanned := func(spoil func(rt *rapid.T, tg *CampaignTarget, ms []Measurement) []Measurement) func(*rapid.T, *Campaign) {
+		return func(rt *rapid.T, c *Campaign) {
+			tg, ms := measured(rt, scan)
+			ms = spoil(rt, &tg, ms)
+			c.Targets, c.Measurements = append(c.Targets, tg), append(c.Measurements, ms...)
+		}
+	}
+	overflowing := func(set func(m *Measurement, n string)) func(*rapid.T, *Campaign) {
+		return scanned(func(rt *rapid.T, _ *CampaignTarget, ms []Measurement) []Measurement {
+			set(&ms[rapid.IntRange(0, len(ms)-1).Draw(rt, "overflowing step")], overflowingNumber.Draw(rt, "number"))
+			return ms
+		})
+	}
 	defects := map[string]struct {
 		names string
 		add   func(rt *rapid.T, c *Campaign)
@@ -210,6 +311,55 @@ func TestRunCampaignRejectsInconsistentResponses(t *testing.T) {
 			c.Targets = append(c.Targets, ran)
 			c.Crashers = append(c.Crashers, crasherFor(rt, ran), crasherFor(rt, ran))
 		}},
+		"measurement for a target that did not run": {notScanned, scanned(func(rt *rapid.T, tg *CampaignTarget, ms []Measurement) []Measurement {
+			tg.Status, tg.Reason, tg.Runs = rapid.SampledFrom([]string{"failing", "not-run"}).Draw(rt, "idle status"), "r", 0
+			tg.StepsRun, tg.StepsDeclared = 0, 0
+			return ms
+		})},
+		"measurement for a target that is not a sensitivity target": {notScanned, scanned(func(_ *rapid.T, tg *CampaignTarget, ms []Measurement) []Measurement {
+			tg.Kind, tg.StepsRun, tg.StepsDeclared = "", 0, 0
+			return ms
+		})},
+		"measurement for an unlisted target": {notScanned, func(rt *rapid.T, c *Campaign) {
+			if rapid.Bool().Draw(rt, "same name ran in another file") {
+				other := scan
+				other.Path = "b/fees_sensitivity.py"
+				other, ms := measured(rt, other)
+				c.Targets, c.Measurements = append(c.Targets, other), append(c.Measurements, ms...)
+			}
+			c.Measurements = append(c.Measurements, measurementFor(rt, scan, "at_cap", "rate", "up"))
+		}},
+		"duplicate step": {scan.Name, scanned(func(rt *rapid.T, tg *CampaignTarget, ms []Measurement) []Measurement {
+			m := rapid.SampledFrom(ms).Draw(rt, "repeated")
+			tg.StepsRun++
+			tg.StepsDeclared++
+			return append(ms, measurementFor(rt, *tg, m.Point, m.Input, m.Direction))
+		})},
+		"step overflows float64": {scan.Name, overflowing(func(m *Measurement, n string) { m.Step = strings.TrimPrefix(n, "-") })},
+		"base overflows float64": {scan.Name, overflowing(func(m *Measurement, n string) {
+			m.Error, m.Outputs = "", map[string]OutputChange{"fee": {Base: "1", Value: "2"}, "tax": {Base: n, Value: "2"}}
+		})},
+		"value overflows float64": {scan.Name, overflowing(func(m *Measurement, n string) {
+			m.Error, m.Outputs = "", map[string]OutputChange{"fee": {Base: "1", Value: "2"}, "tax": {Base: "1", Value: n}}
+		})},
+		"steps_run above the measurements": {scan.Name, scanned(func(rt *rapid.T, tg *CampaignTarget, ms []Measurement) []Measurement {
+			tg.StepsRun += rapid.IntRange(1, 3).Draw(rt, "unmeasured")
+			tg.StepsDeclared = tg.StepsRun + rapid.IntRange(0, 3).Draw(rt, "left")
+			return ms[:rapid.IntRange(0, len(ms)).Draw(rt, "kept")]
+		})},
+		"steps_run below the measurements": {scan.Name, scanned(func(rt *rapid.T, tg *CampaignTarget, ms []Measurement) []Measurement {
+			tg.StepsRun = rapid.IntRange(1, 3).Draw(rt, "steps_run")
+			for len(ms) <= tg.StepsRun {
+				ms = append(ms, measurementFor(rt, *tg, "extra", strconv.Itoa(len(ms)), "up"))
+			}
+			tg.StepsDeclared = len(ms)
+			return ms
+		})},
+		"steps_run above steps_declared": {scan.Name, scanned(func(rt *rapid.T, tg *CampaignTarget, ms []Measurement) []Measurement {
+			ms = append(ms, measurementFor(rt, *tg, "extra", "days", "up"))
+			tg.StepsRun, tg.StepsDeclared = len(ms), rapid.IntRange(1, len(ms)-1).Draw(rt, "steps_declared")
+			return ms
+		})},
 		"pin without a version": {"gremlins", func(_ *rapid.T, c *Campaign) { c.PinnedBy["gremlins"] = "default" }},
 		"untracked without a pin": {"gremlins", func(_ *rapid.T, c *Campaign) {
 			c.ToolVersions["gremlins"] = "0.6.0"
@@ -231,10 +381,25 @@ func TestRunCampaignRejectsInconsistentResponses(t *testing.T) {
 	}
 }
 
+func TestOldCampaignProtocolIsRejectedNamingBothNumbers(t *testing.T) {
+	old := `{"protocol":0,"targets":[],"crashers":[],"tool_versions":{"go":"go1.27.5"},"pinned_by":{}}`
+	fakeAdapter(t, "go", `echo '`+old+`'`)
+	c, err := RunCampaign(t.Context(), t.TempDir(), "go", campaignReq)
+	ae, ok := errors.AsType[*Error](err)
+	if !ok || ae.Adapter != "assure-adapter-go" || ae.Sub != "campaign" {
+		t.Fatalf("got %+v, %v; a protocol-0 campaign comes from an adapter of an earlier release, so it must be refused naming assure-adapter-go campaign", c, err)
+	}
+	for _, want := range []string{"received protocol 0", "expected 1", "same release"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q; the user must learn that assure and the adapter are from different releases", err, want)
+		}
+	}
+}
+
 func TestRunCampaignFailuresNameTheAdapter(t *testing.T) {
 	cases := map[string]struct{ script, want string }{
 		"non-zero exit":    {"echo adapter-broke >&2; exit 1", "adapter-broke"},
-		"invalid response": {`echo '{"protocol":0,"targets":[]}'`, "violates the protocol"},
+		"invalid response": {`echo '{"protocol":1,"targets":[]}'`, "violates the protocol"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

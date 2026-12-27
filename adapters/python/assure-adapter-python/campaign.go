@@ -53,7 +53,7 @@ func runCampaign(ctx context.Context, ca adapterkit.CampaignArgs, tmp string, de
 	out.ToolVersions, out.PinnedBy, out.Untracked = resp.ToolVersions, resp.PinnedBy, resp.Untracked
 	budget, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	var ready []pyTarget
+	var units []unitTargets
 	for i, name := range slices.Sorted(maps.Keys(c.sel)) {
 		sources, err := changedSources(c, name)
 		if err != nil {
@@ -75,11 +75,55 @@ func runCampaign(ctx context.Context, ca adapterkit.CampaignArgs, tmp string, de
 		if err != nil {
 			return out, err
 		}
-		ready = append(ready, found...)
-		out.Targets = append(out.Targets, settled...)
+		units = append(units, unitTargets{found, settled})
 	}
+	ready, settled := mergeUnits(units)
+	out.Targets = append(out.Targets, settled...)
 	fuzzAll(ctx, ca, ready, deadline, &out)
 	return out, nil
+}
+
+type unitTargets struct {
+	ready   []pyTarget
+	settled []adapterproto.CampaignTarget
+}
+
+// mergeUnits reports each target once, though a unit that holds another also finds the inner one's
+// targets. The innermost unit that could run a target wins, because it runs best in its own environment.
+// units is sorted by directory, so an inner one follows the one that holds it.
+func mergeUnits(units []unitTargets) (ready []pyTarget, settled []adapterproto.CampaignTarget) {
+	seen, collected := map[targetKey]bool{}, map[string]bool{}
+	first := func(path, name string) bool {
+		k := targetKey{path, name}
+		old := seen[k]
+		seen[k] = true
+		collected[path] = collected[path] || name != collectionCase
+		return !old
+	}
+	for _, u := range slices.Backward(units) {
+		for _, t := range u.ready {
+			if first(t.path, t.name) {
+				ready = append(ready, t)
+			}
+		}
+		for _, t := range u.settled {
+			if t.Status == "failing" && first(t.Path, t.Name) {
+				settled = append(settled, t)
+			}
+		}
+	}
+	for _, u := range slices.Backward(units) {
+		for _, t := range u.settled {
+			// An outer unit may be unable to collect a file whose targets an inner one found.
+			if t.Name == collectionCase && collected[t.Path] {
+				continue
+			}
+			if t.Status != "failing" && first(t.Path, t.Name) {
+				settled = append(settled, t)
+			}
+		}
+	}
+	return ready, settled
 }
 
 // campaignUnit copies a unit and records the coverage tools it has. Without them, targets are found
@@ -89,8 +133,8 @@ func (c runContext) campaignUnit(unit, dir string, out *adapterproto.Campaign) (
 	if msg, err := u.coverageTools(out); err != nil || msg != "" {
 		return nil, msg, err
 	}
-	plugins, temp := filepath.Join(dir, "plugins"), filepath.Join(dir, "t")
-	for _, d := range []string{plugins, temp} {
+	plugins := filepath.Join(dir, "plugins")
+	for _, d := range []string{plugins, filepath.Join(dir, "t")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return nil, "", err
 		}
@@ -103,6 +147,7 @@ func (c runContext) campaignUnit(unit, dir string, out *adapterproto.Campaign) (
 		return nil, msg, err
 	}
 	u.mutationTree = t
+	temp := u.temp()
 	u.root = filepath.Join(t.tree, filepath.FromSlash(adapterkit.RelSlash(c.top, c.root)))
 	// Unlike a mutant, the copy never changes, so every round can reuse the first one's bytecode.
 	u.env = append(u.env, treeEnv(u.unit)[0]+string(os.PathListSeparator)+plugins, "PYTHONDONTWRITEBYTECODE=",
@@ -137,6 +182,8 @@ func (u *campaignUnit) coverageTools(out *adapterproto.Campaign) (string, error)
 	}
 	return "", nil
 }
+
+func (u *campaignUnit) temp() string { return filepath.Join(u.dir, "t") }
 
 func (u *campaignUnit) python() string { return u.c.units[u.orig].python }
 

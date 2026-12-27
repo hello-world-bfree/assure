@@ -47,7 +47,11 @@ func (t goTarget) isFuzz() bool { return strings.HasPrefix(t.name, "Fuzz") }
 func (t goTarget) run() string  { return "^" + t.name + "$" }
 
 func (t goTarget) report(status, reason string) adapterproto.CampaignTarget {
-	return adapterproto.CampaignTarget{Name: t.name, Path: t.path, FoundBy: "coverage", Status: status, Reason: reason}
+	rep := adapterproto.CampaignTarget{Name: t.name, Path: t.path, FoundBy: "coverage", Status: status, Reason: reason}
+	if t.isScan() {
+		rep.Kind = adapterproto.SensitivityTarget
+	}
+	return rep
 }
 
 // discovery splits the targets that matter to the scope into those left to fuzz and those whose
@@ -58,8 +62,9 @@ type discovery struct {
 }
 
 type testPackage struct {
-	mod, dir string // slash-separated, relative to the root
-	targets  []goTarget
+	mod, dir  string // slash-separated, relative to the root
+	targets   []goTarget
+	malformed []goTarget
 }
 
 func (r *campaignRun) discover(ctx context.Context) (discovery, error) {
@@ -200,38 +205,44 @@ func (r *campaignRun) testPackages(m goModule, mods []goModule) (pkgs []testPack
 			if name == "" {
 				continue
 			}
-			ts, err := r.candidates(path.Join(dir, name))
+			ts, malformed, err := r.candidates(path.Join(dir, name))
 			if err != nil {
 				return nil, nil, err
 			}
-			p.targets = append(p.targets, ts...)
+			p.targets, p.malformed = append(p.targets, ts...), append(p.malformed, malformed...)
 		}
-		if len(p.targets) > 0 {
+		if len(p.targets)+len(p.malformed) > 0 {
 			pkgs = append(pkgs, p)
 		}
 	}
 	return pkgs, inTree, nil
 }
 
-func (r *campaignRun) candidates(file string) ([]goTarget, error) {
+func (r *campaignRun) candidates(file string) (targets, malformed []goTarget, err error) {
 	src, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(file)))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	names := candidateNames(src)
-	out := make([]goTarget, len(names))
-	for i, n := range names {
-		out[i] = goTarget{path: file, name: n}
+	names, wrong := candidateNames(src), []string(nil)
+	if strings.HasSuffix(file, declarationSuffix) {
+		_, decls := parseDecls(src)
+		scans, malformed := declarations(decls)
+		names, wrong = append(names, scans...), malformed
 	}
-	return out, nil
+	for _, n := range names {
+		targets = append(targets, goTarget{path: file, name: n})
+	}
+	for _, n := range wrong {
+		malformed = append(malformed, goTarget{path: file, name: n})
+	}
+	return targets, malformed, nil
 }
 
 // candidateNames lists the fuzz targets in a test file, and the tests whose own body runs a rapid
 // property. A file with a syntax error still yields its targets: their package does not build, and
 // that is reported for each of them.
 func candidateNames(src []byte) []string {
-	const mode = parser.SkipObjectResolution | parser.AllErrors
-	f, err := parser.ParseFile(token.NewFileSet(), "", src, mode)
+	f, decls := parseDecls(src)
 	if f == nil {
 		return nil
 	}
@@ -243,10 +254,6 @@ func candidateNames(src []byte) []string {
 				rapidName = imp.Name.Name
 			}
 		}
-	}
-	decls := f.Decls
-	if err != nil {
-		decls = append(decls, eachFunc(src, mode)...)
 	}
 	var out []string
 	for _, d := range decls {
@@ -260,6 +267,18 @@ func candidateNames(src []byte) []string {
 		}
 	}
 	return out
+}
+
+func parseDecls(src []byte) (*ast.File, []ast.Decl) {
+	const mode = parser.SkipObjectResolution | parser.AllErrors
+	f, err := parser.ParseFile(token.NewFileSet(), "", src, mode)
+	if f == nil {
+		return nil, nil
+	}
+	if err != nil {
+		return f, append(f.Decls, eachFunc(src, mode)...)
+	}
+	return f, f.Decls
 }
 
 var topLevelFunc = regexp.MustCompile(`(?m)^func\b`)
@@ -321,6 +340,10 @@ func (r *campaignRun) gatherPackage(ctx context.Context, p testPackage, mods []g
 		}
 		return out
 	}
+	failed := unmeasured(p.malformed, wrongDeclaration)
+	if len(p.targets) == 0 {
+		return nil, failed, nil
+	}
 	const late = "the budget ended before target discovery had measured which lines it runs"
 	mod := goModule{}
 	for _, m := range mods {
@@ -328,24 +351,30 @@ func (r *campaignRun) gatherPackage(ctx context.Context, p testPackage, mods []g
 			mod = m
 		}
 	}
+	if err := r.writeDrivers(p.targets); err != nil {
+		return nil, nil, err
+	}
 	bin, msg, err := r.build(ctx, p.mod, p.dir, "-covermode=set", "-coverpkg="+strings.Join(modulePatterns(mod, mods), ","))
 	switch {
 	case expired(ctx):
-		return nil, unmeasured(p.targets, late), nil
+		return nil, append(failed, unmeasured(p.targets, late)...), nil
 	case err != nil:
 		return nil, nil, err
 	case msg != "":
-		return nil, unmeasured(p.targets, "its test binary does not build: "+msg), nil
+		return nil, append(failed, unmeasured(p.targets, "its test binary does not build: "+msg)...), nil
 	}
 	var covered []adapterkit.CoveredTarget
-	var failed []adapterproto.CampaignTarget
 	for i, t := range p.targets {
-		c, err := r.measure(ctx, bin, t, inTree)
+		c, malformed, err := r.measureAny(ctx, bin, t, inTree)
 		if expired(ctx) {
 			return covered, append(failed, unmeasured(p.targets[i:], late)...), nil
 		}
 		if err != nil {
 			failed = append(failed, t.report("not-run", "which lines it runs could not be measured: "+err.Error()))
+			continue
+		}
+		if malformed != nil {
+			failed = append(failed, *malformed)
 			continue
 		}
 		covered = append(covered, c)
@@ -365,16 +394,23 @@ func (r *campaignRun) measure(ctx context.Context, bin string, t goTarget, inTre
 		c.Failure = "fails with its fixed seed in a copy of the work tree: " + adapterkit.CapText(res.Output)
 		return c, nil
 	}
+	c.Lines, err = profileLines(profile, inTree)
+	return c, err
+}
+
+// profileLines reads the lines a run executed from its coverage profile, and deletes the profile.
+func profileLines(profile string, inTree map[string]string) (map[string][]int, error) {
 	data, err := os.ReadFile(profile)
 	if errors.Is(err, fs.ErrNotExist) {
-		return c, errors.New("its test binary exited 0 without writing a coverage profile, as when TestMain exits before running the tests")
+		return nil, errors.New("its test binary exited 0 without writing a coverage profile, as when TestMain exits before running the tests")
 	}
 	if err != nil {
-		return c, err
+		return nil, err
 	}
+	out := map[string][]int{}
 	hits, err := parseProfile(data)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 	for file, lines := range hits {
 		dir, ok := inTree[path.Dir(file)]
@@ -383,10 +419,10 @@ func (r *campaignRun) measure(ctx context.Context, bin string, t goTarget, inTre
 		}
 		maps.DeleteFunc(lines, func(_, count int) bool { return count == 0 })
 		if len(lines) > 0 {
-			c.Lines[path.Join(dir, path.Base(file))] = slices.Sorted(maps.Keys(lines))
+			out[path.Join(dir, path.Base(file))] = slices.Sorted(maps.Keys(lines))
 		}
 	}
-	return c, os.Remove(profile)
+	return out, os.Remove(profile)
 }
 
 // build compiles a package's test binary. msg is the compiler's output when the package is at fault.

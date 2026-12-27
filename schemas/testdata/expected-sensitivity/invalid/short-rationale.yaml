@@ -1,0 +1,9 @@
+- path: src/fees_sensitivity.py
+  target: fees_sensitivity
+  point: at_cap
+  input: amount
+  direction: up
+  output: fee
+  max_change: 0.2
+  rationale: too short
+  approver: brandon

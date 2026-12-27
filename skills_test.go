@@ -116,6 +116,18 @@ func TestAssureTestingKeepsItsRulesInline(t *testing.T) {
 	}
 }
 
+func TestAssureTestingKeepsHumanOnlyFilesFromAgents(t *testing.T) {
+	body := strings.Join(strings.Fields(string(read(t, "plugin/skills/assure-testing/SKILL.md"))), " ")
+	for file, rule := range map[string]string{
+		"expected-sensitivity.yaml": "Agents may not edit `expected-sensitivity.yaml`.",
+		"coverage-resolutions.yaml": "Agents may not edit it.",
+	} {
+		if !strings.Contains(body, "`"+file+"`") || !strings.Contains(body, rule) {
+			t.Errorf("assure-testing/SKILL.md does not name %s and say %q; an agent could then approve its own findings", file, rule)
+		}
+	}
+}
+
 func TestAuditSkillDocumentsEveryFindingKind(t *testing.T) {
 	var schema struct {
 		Properties struct {

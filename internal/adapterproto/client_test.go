@@ -16,7 +16,7 @@ import (
 	"github.com/hello-world-bfree/assure/internal/core"
 )
 
-const goodDescribe = `{"protocol":3,"languages":["go"],"claims":["**/*.go"],"patterns":{"test":["**/*_test.go"]},"objectives":{}}`
+const goodDescribe = `{"protocol":4,"languages":["go"],"claims":["**/*.go"],"patterns":{"test":["**/*_test.go"]},"objectives":{}}`
 
 func fakeAdapter(t *testing.T, lang, script string) string {
 	t.Helper()
@@ -34,7 +34,7 @@ func TestDescribeFailureModesNameTheAdapter(t *testing.T) {
 		"non-zero exit":     {"echo adapter-broke >&2; exit 1", "stderr: adapter-broke"},
 		"invalid JSON":      {"echo '{not json'", "invalid JSON"},
 		"two documents":     {"echo '" + goodDescribe + goodDescribe + "'", "trailing data"},
-		"schema violation":  {`echo '{"protocol": 3}'`, "violates the protocol"},
+		"schema violation":  {`echo '{"protocol": 4}'`, "violates the protocol"},
 		"wrong language":    {`echo '` + strings.Replace(goodDescribe, `["go"]`, `["rust"]`, 1) + `'`, `does not include "go"`},
 		"foreign reference": {`echo '` + strings.Replace(goodDescribe, `"objectives":{}`, `"objectives":{},"reference":"typescript"`, 1) + `'`, "/reference"},
 		"timeout":           {"exec sleep 10", "killed after timeout of 2s"},
@@ -55,14 +55,14 @@ func TestDescribeFailureModesNameTheAdapter(t *testing.T) {
 }
 
 func TestOldDescribeProtocolIsRejectedNamingBothNumbers(t *testing.T) {
-	old := strings.Replace(goodDescribe, `"protocol":3`, `"protocol":2`, 1)
+	old := strings.Replace(goodDescribe, `"protocol":4`, `"protocol":3`, 1)
 	exe := fakeAdapter(t, "go", `echo '`+old+`'`)
 	d, _, err := RunDescribe(exe, t.TempDir(), "go")
 	var ae *Error
 	if !errors.As(err, &ae) || ae.Adapter != "assure-adapter-go" || ae.Sub != "describe" {
-		t.Fatalf("got %+v, %v; a protocol-2 describe comes from an adapter of an earlier release, so it must be refused naming assure-adapter-go describe", d, err)
+		t.Fatalf("got %+v, %v; a protocol-3 describe comes from an adapter of an earlier release, so it must be refused naming assure-adapter-go describe", d, err)
 	}
-	for _, want := range []string{"received protocol 2", "expected 3", "same release"} {
+	for _, want := range []string{"received protocol 3", "expected 4", "same release"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q lacks %q; the user must learn that assure and the adapter are from different releases, not that the adapter is broken", err, want)
 		}
@@ -96,6 +96,41 @@ func TestDescribeCampaignSupportIsOptIn(t *testing.T) {
 				ds, errs := Descriptions(root, root, []string{"go"})
 				if len(errs) > 0 || ds["go"].Campaign != c.want {
 					t.Fatalf("Campaign read from %s: got %+v, %v; want %v", from, ds["go"], errs, c.want)
+				}
+			}
+		})
+	}
+}
+
+func TestDescribeSensitivitySupportIsOptInBesideCampaign(t *testing.T) {
+	cases := map[string]struct {
+		field     string
+		want      bool
+		rejection string
+	}{
+		"campaign only":    {`,"campaign":true`, false, ""},
+		"both":             {`,"campaign":true,"sensitivity":true`, true, ""},
+		"false":            {`,"campaign":true,"sensitivity":false`, false, "/sensitivity"},
+		"without campaign": {`,"sensitivity":true`, false, "violates the protocol"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			exe := fakeAdapter(t, "go", "echo '"+strings.TrimSuffix(goodDescribe, "}")+c.field+"}'")
+			d, _, err := RunDescribe(exe, t.TempDir(), "go")
+			if c.rejection != "" {
+				if err == nil || !strings.Contains(err.Error(), c.rejection) {
+					t.Fatalf("got %+v, %v; want a rejection mentioning %q", d, err, c.rejection)
+				}
+				return
+			}
+			if err != nil || !d.Campaign || d.Sensitivity != c.want {
+				t.Fatalf("got %+v, %v; want Sensitivity %v beside Campaign", d, err, c.want)
+			}
+			root := t.TempDir()
+			for _, from := range []string{"the adapter", "the cache"} {
+				ds, errs := Descriptions(root, root, []string{"go"})
+				if len(errs) > 0 || ds["go"].Sensitivity != c.want {
+					t.Fatalf("Sensitivity read from %s: got %+v, %v; want %v", from, ds["go"], errs, c.want)
 				}
 			}
 		})

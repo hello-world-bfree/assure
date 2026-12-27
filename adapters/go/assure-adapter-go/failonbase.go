@@ -191,11 +191,18 @@ func runFailOnBase(root string, args adapterkit.RunArgs, out string, sel map[str
 	if err != nil {
 		return nil, err
 	}
-	var changedTests []string
+	var changedTests, declared []string
 	for _, p := range paths {
-		if strings.HasSuffix(p, "_test.go") && !ignoredByGo(p) {
-			changedTests = append(changedTests, p)
+		if !strings.HasSuffix(p, "_test.go") || ignoredByGo(p) {
+			continue
 		}
+		// On the base commit, a declaration for code the fix added would break the build of its package, and
+		// so can the old version of one, next to the new test files.
+		if src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p))); err == nil && onlyDeclares(p, src) {
+			declared = append(declared, p)
+			continue
+		}
+		changedTests = append(changedTests, p)
 	}
 	selected, err := selectTests(root, ref, changedTests)
 	if err != nil {
@@ -211,7 +218,7 @@ func runFailOnBase(root string, args adapterkit.RunArgs, out string, sel map[str
 		if len(dirs) == 0 {
 			continue
 		}
-		s, err := baseSuites(root, ref, mod, seed, changedTests, dirs)
+		s, err := baseSuites(root, ref, mod, seed, changedTests, declared, dirs)
 		if err != nil {
 			return nil, err
 		}
@@ -237,7 +244,7 @@ func selectedIn(root, mod string, selected map[string][]string) map[string][]str
 	return dirs
 }
 
-func baseSuites(root, ref, mod, seed string, changedTests []string, dirs map[string][]string) ([]adapterkit.XMLSuite, error) {
+func baseSuites(root, ref, mod, seed string, changedTests, declared []string, dirs map[string][]string) ([]adapterkit.XMLSuite, error) {
 	tmp, err := os.MkdirTemp("", "assure-fail-on-base-")
 	if err != nil {
 		return nil, err
@@ -248,6 +255,18 @@ func baseSuites(root, ref, mod, seed string, changedTests []string, dirs map[str
 	}
 	if err := overlayTests(root, mod, tmp, changedTests); err != nil {
 		return nil, err
+	}
+	for _, p := range declared {
+		rel, ok := p, true
+		if mod != "." {
+			rel, ok = strings.CutPrefix(p, mod+"/")
+		}
+		if !ok {
+			continue
+		}
+		if err := os.Remove(filepath.Join(tmp, filepath.FromSlash(rel))); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
 	keys := make([]string, 0, len(dirs))
 	for d := range dirs {

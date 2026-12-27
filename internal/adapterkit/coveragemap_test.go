@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/hello-world-bfree/assure/internal/adapterproto"
 )
 
 func coveredTarget() *rapid.Generator[CoveredTarget] {
@@ -15,6 +17,7 @@ func coveredTarget() *rapid.Generator[CoveredTarget] {
 		return CoveredTarget{
 			Path:         rapid.SampledFrom([]string{"a_test.go", "b/a_test.go", "é \"q\".go"}).Draw(t, "path"),
 			Name:         rapid.SampledFrom([]string{"FuzzX", "TestY", "tests/t.py::test_x[1-<&>]"}).Draw(t, "name"),
+			Kind:         rapid.SampledFrom([]string{"", adapterproto.SensitivityTarget}).Draw(t, "kind"),
 			Lines:        rapid.MapOfN(repoPath(), rapid.SliceOfN(rapid.IntRange(1, 1<<31), 0, 5), 0, 3).Draw(t, "lines"),
 			Failure:      rapid.OneOf(rapid.SampledFrom([]string{"", "boom\n\tat <x>\x00\x1b[31m\u2028"}), rapid.String()).Draw(t, "failure"),
 			LinesUnknown: rapid.Bool().Draw(t, "lines unknown"),

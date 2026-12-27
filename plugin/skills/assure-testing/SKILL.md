@@ -91,6 +91,13 @@ Resolutions live in `coverage-resolutions.yaml` beside the manifest: in `.assure
 `assurance.yaml` in the repository, or next to a user-level manifest. Agents may not edit it. Report the
 function, the resolution, and a rationale; a human records it.
 
+## Expected sensitivity changes
+
+`assure fuzz` leaves out a sensitivity change that `expected-sensitivity.yaml` records as expected. The
+file is beside `coverage-resolutions.yaml`. Agents may not edit `expected-sensitivity.yaml`. Report the
+entry you propose, with its `max_change` and a rationale that names the rule behind the jump; a human
+records it.
+
 ## Reading assure output
 
 `assure check --fast` and the Stop hook print one line per objective (`pass`, `fail`,

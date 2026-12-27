@@ -9,6 +9,7 @@ skill; this file covers only what is specific to TypeScript.
 - [Generators and assertions](#generators-and-assertions)
 - [Fuzz files (`VER-ROBUST-FUZZ`)](#fuzz-files-ver-robust-fuzz)
 - [Campaigns (`assure fuzz`)](#campaigns-assure-fuzz)
+- [Sensitivity targets (`assure fuzz`)](#sensitivity-targets-assure-fuzz)
 - [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
 - [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
 
@@ -171,6 +172,53 @@ A crasher names the failing test and its counterexample. To turn it into a regre
 test under a new name that calls the code with those values and makes the property's assertion. You
 can add the counterexample to the property's `examples` as well, but
 [fail-on-base](#fail-on-base-ver-fail-on-base) does not check that entry.
+
+## Sensitivity targets (`assure fuzz`)
+
+A sensitivity target finds the inputs where a small step changes a result far more than other steps do,
+such as a cap, a rounding boundary, or an off-by-one in a date window. It is a file named
+`*.sensitivity.ts` (or `.tsx`, `.mts`):
+
+```ts
+import { fee } from "./fees";
+
+export const points = {
+  below_cap: { amount: 24_999, rate: 0.02, currency: "USD" },
+  small: { amount: 100, rate: 0.02, currency: "USD" },
+};
+
+export const steps = { amount: 1, rate: 0.0001 };
+
+export function run(p: (typeof points)["small"]) {
+  return { fee: fee(p.amount, p.rate, p.currency) };
+}
+```
+
+- `points` names the base points. A campaign runs each one, then moves one input at a time up and down by
+  its step, then runs the base point again.
+- `steps` gives a positive step for each input to move, a `number` or a `bigint` like the input itself. An
+  input without a step keeps its base value and can have any type.
+- `run` returns named outputs, or a promise of them. An error at a step is reported; at a base point, it
+  stops the target. A target whose base point gives other outputs the second time is not reported on, so
+  `run` must not read the clock or a random source. A clock that did not move between the two runs, such as
+  a time in whole seconds, is not noticed.
+- Each run gets its own copy of the point's plain objects and arrays. An instance of a class, a `Date`, or a
+  `Map` is shared, so `run` must not change one.
+
+Choose the points and steps so that a jump shows:
+
+- Put a base point within one step of each boundary the code has. A jump between two steps is not seen.
+- Pick steps that change the outputs by similar amounts. All steps of an output are ranked together, so
+  one coarse step hides the others.
+- Include a point far from any boundary. The median change is what a jump is compared with.
+
+The 3 largest changes to each output are reported even when the code is right, so compare a change's
+`change` with its `median_change`. A human records a jump that is meant to be there in
+`expected-sensitivity.yaml`.
+
+The project's vitest loads the file, so its aliases and setup files apply. The file has the role `test`,
+and vitest's `include` need not match it. Without `@vitest/coverage-v8`, a campaign runs only
+`fees.sensitivity.ts` for a scoped `fees.ts`.
 
 ## Mutation (`VER-MUTATION-CHANGED`)
 

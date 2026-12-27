@@ -66,6 +66,8 @@ none. Then present every finding, grouped by `path`, with its `kind`, `line`, `l
   fuzz that target.
 - `crasher`: an input that makes a fuzz or property target fail. Only `assure fuzz` reports it. Show
   its `target` and `reproduce` too.
+- `sensitivity`: a small step in one input that changed an output more than most steps do, or made the
+  code fail. Only `assure fuzz` reports it. Show its `target` and `sensitivity` too.
 
 Offer three choices for each finding, or for a group the human treats as one:
 
@@ -88,6 +90,33 @@ failing test or input.
 
 A `crasher` is already a bug. Do not send it to the verifier from here: tell the human to run
 `/assure:bugfix <finding id>`.
+
+A `sensitivity` finding is a question: did the code mean to jump there? Do not send it to the verifier.
+Each campaign reports the 3 largest changes to every output, so most are ordinary.
+
+1. Compare `change` with `median_change`. When they are close, the output changes smoothly there: say so
+   and suggest **pass**.
+2. When `change` is far larger, or the step has an `error`, read the code between the base point and the
+   step, and name the rule that makes the jump, such as a cap or a month end.
+3. When a rule explains it, propose an entry for `expected-sensitivity.yaml`, and leave the edit to the
+   human. The file sits beside `coverage-resolutions.yaml`. Copy `path` and `target` from the finding, and
+   `point`, `input`, `direction`, and `output` from its `sensitivity`. Set `max_change` a little above
+   `change`. For an `error`, give `fails: true` in place of `output` and `max_change`:
+
+   ```yaml
+   - path: src/fees_sensitivity.py
+     target: fees_sensitivity.py
+     point: at_cap
+     input: amount
+     direction: up
+     output: fee
+     max_change: 0.2
+     rationale: The fee is capped at 500, so it stops growing here.
+     approver: <the human>
+   ```
+
+4. When no rule explains it, or the jump is one step away from where the rule puts it, it is a bug: tell
+   the human to run `/assure:bugfix <finding id>`.
 
 Re-run `assure audit` on the hardened findings' files or ranges. The step is done when those
 findings are gone from `findings.json`, or the human chose another disposition for the rest, and

@@ -1,1 +1,1 @@
-{"protocol":3,"languages":["go"],"claims":["**/*.go"],"patterns":{"source":["**/*.go"]},"objectives":{}}
+{"protocol":4,"languages":["go"],"claims":["**/*.go"],"patterns":{"source":["**/*.go"]},"objectives":{}}

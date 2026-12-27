@@ -12,6 +12,8 @@ import (
 type CoveredTarget struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
+	// Kind is set for a sensitivity target, as in the campaign response.
+	Kind string `json:"kind,omitempty"`
 	// Lines maps each file the target runs to the line numbers it runs there.
 	Lines map[string][]int `json:"lines"`
 	// LinesUnknown is set when a failing target's coverage was lost, so it may reach any scope.

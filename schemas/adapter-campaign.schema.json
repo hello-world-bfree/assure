@@ -4,9 +4,9 @@
   "title": "Adapter campaign response",
   "type": "object",
   "additionalProperties": false,
-  "required": ["protocol", "targets", "crashers", "tool_versions", "pinned_by"],
+  "required": ["protocol", "targets", "crashers", "measurements", "tool_versions", "pinned_by"],
   "properties": {
-    "protocol": { "$ref": "common.schema.json#/$defs/protocolV0" },
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolV1" },
     "targets": {
       "type": "array",
       "items": { "$ref": "common.schema.json#/$defs/campaignTarget" }
@@ -29,6 +29,40 @@
         }
       }
     },
+    "measurements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "path", "point", "input", "step", "direction"],
+        "properties": {
+          "target": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "path": { "$ref": "common.schema.json#/$defs/repoPath" },
+          "point": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "input": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "step": { "$ref": "common.schema.json#/$defs/positiveDecimal" },
+          "direction": { "$ref": "common.schema.json#/$defs/stepDirection" },
+          "outputs": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "minLength": 1 },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["base", "value"],
+              "properties": {
+                "base": { "$ref": "common.schema.json#/$defs/decimal" },
+                "value": { "$ref": "common.schema.json#/$defs/decimal" }
+              }
+            }
+          },
+          "error": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
+        },
+        "if": { "required": ["error"] },
+        "then": { "properties": { "outputs": false } },
+        "else": { "required": ["outputs"] }
+      }
+    },
     "tool_versions": {
       "type": "object",
       "additionalProperties": { "$ref": "common.schema.json#/$defs/nonEmptyString" }
@@ -42,7 +76,7 @@
   },
   "if": { "required": ["environment"] },
   "then": {
-    "properties": { "targets": { "maxItems": 0 }, "crashers": { "maxItems": 0 } }
+    "properties": { "targets": { "maxItems": 0 }, "crashers": { "maxItems": 0 }, "measurements": { "maxItems": 0 } }
   },
   "else": {
     "properties": { "tool_versions": { "minProperties": 1 } }

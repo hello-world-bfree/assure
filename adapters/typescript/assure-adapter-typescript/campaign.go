@@ -122,13 +122,14 @@ func mergeUnits(units []unitTargets) (ready []tsTarget, settled []adapterproto.C
 // campaignUnit copies a unit and records whether it has the coverage tool. Without it, targets are
 // found by name.
 func (c runContext) campaignUnit(unit, dir string, out *adapterproto.Campaign) (*campaignUnit, string, error) {
-	tree, temp := filepath.Join(dir, "tree"), filepath.Join(dir, "t")
+	tree := filepath.Join(dir, "tree")
 	u := &campaignUnit{
 		c: c, orig: unit, dir: dir, tree: tree,
 		root: filepath.Join(tree, filepath.FromSlash(adapterkit.RelSlash(c.top, c.root))),
 		unit: filepath.Join(tree, filepath.FromSlash(adapterkit.RelSlash(c.top, unit))),
-		env:  []string{"TMPDIR=" + temp, "TMP=" + temp, "TEMP=" + temp, "NO_COLOR=1", "FORCE_COLOR=0"},
 	}
+	temp := u.temp()
+	u.env = []string{"TMPDIR=" + temp, "TMP=" + temp, "TEMP=" + temp, "NO_COLOR=1", "FORCE_COLOR=0"}
 	if msg, err := u.coverageTool(out); err != nil || msg != "" {
 		return nil, msg, err
 	}
@@ -171,6 +172,7 @@ func (u *campaignUnit) coverageTool(out *adapterproto.Campaign) (string, error) 
 
 func (u *campaignUnit) bin() string      { return u.c.tools[u.orig]["vitest"].bin }
 func (u *campaignUnit) reporter() string { return filepath.Join(u.dir, "campaign_reporter.mjs") }
+func (u *campaignUnit) temp() string     { return filepath.Join(u.dir, "t") }
 
 // vitestRun is one finished vitest process.
 type vitestRun struct {
@@ -187,11 +189,16 @@ type campaignErrors struct {
 
 // vitest runs one test file of the copy.
 func (u *campaignUnit) vitest(ctx context.Context, seed, file string, args ...string) (vitestRun, error) {
+	return u.vitestEnv(ctx, nil, seed, file, args...)
+}
+
+func (u *campaignUnit) vitestEnv(ctx context.Context, env []string, seed, file string, args ...string) (vitestRun, error) {
 	u.logs++
 	base := filepath.Join(u.dir, "vitest-"+strconv.Itoa(u.logs))
 	args = append(append([]string{"run"}, args...), "--testTimeout=0", "--hookTimeout=0", "--retry=0",
 		"--reporter=json", "--reporter="+u.reporter(), "--outputFile="+base+".json", file)
-	res, err := u.exec(ctx, base, []string{"ASSURE_SEED=" + seed, "ASSURE_CAMPAIGN_ERRORS=" + base + ".errors", "ASSURE_CAMPAIGN_FILE=" + file}, args...)
+	env = append([]string{"ASSURE_SEED=" + seed, "ASSURE_CAMPAIGN_ERRORS=" + base + ".errors", "ASSURE_CAMPAIGN_FILE=" + file}, env...)
+	res, err := u.exec(ctx, base, env, args...)
 	run := vitestRun{ExecResult: res}
 	if err != nil {
 		return run, err
@@ -222,9 +229,10 @@ func (u *campaignUnit) exec(ctx context.Context, base string, env []string, args
 }
 
 // exited describes a vitest run that ended without the result it was run for.
-func exited(res adapterkit.ExecResult) error {
+func (u *campaignUnit) exited(res adapterkit.ExecResult) error {
+	output := adapterkit.CapText([]byte(u.withoutCopy(string(res.Output))))
 	if res.Code == -1 {
-		return errors.New("a signal ended vitest: " + adapterkit.CapText(res.Output))
+		return errors.New("a signal ended vitest: " + output)
 	}
-	return fmt.Errorf("vitest exited %d: %s", res.Code, adapterkit.CapText(res.Output))
+	return fmt.Errorf("vitest exited %d: %s", res.Code, output)
 }

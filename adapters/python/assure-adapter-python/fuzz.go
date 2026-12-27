@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,13 +16,16 @@ import (
 // fuzzFiles gives a source file's fuzz files that exist: test_<stem>_fuzz.py beside it, and the
 // same name under the unit's tests/ mirroring its directory with a leading src/ removed.
 func fuzzFiles(root, unit, src string) []string {
+	return pairedFiles(root, unit, src, "test_"+strings.TrimSuffix(path.Base(src), ".py")+"_fuzz.py")
+}
+
+func pairedFiles(root, unit, src, name string) []string {
 	abs := filepath.Join(root, filepath.FromSlash(src))
 	dir, err := filepath.Rel(unit, filepath.Dir(abs))
 	if err != nil {
 		return nil
 	}
 	dir = filepath.ToSlash(dir)
-	name := "test_" + strings.TrimSuffix(filepath.Base(abs), ".py") + "_fuzz.py"
 	mirror := dir
 	if dir == "src" {
 		mirror = "."

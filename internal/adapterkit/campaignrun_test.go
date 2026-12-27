@@ -164,7 +164,11 @@ func wantEmpty(t *testing.T, dir string) {
 func TestCampaignOpPrintsTheResponse(t *testing.T) {
 	args, tmp := campaignArguments(t)
 	want := EmptyCampaign()
-	want.Targets = append(want.Targets, adapterproto.CampaignTarget{Name: "T", Path: "t.py", FoundBy: "coverage", Status: "ran", Runs: 1, Seconds: 2})
+	want.Targets = append(want.Targets, adapterproto.CampaignTarget{Name: "T", Path: "t.py", FoundBy: "coverage", Status: "ran", Runs: 1, Seconds: 2},
+		adapterproto.CampaignTarget{Name: "s", Path: "s.py", FoundBy: "name", Status: "ran", Runs: 1, Kind: adapterproto.SensitivityTarget, StepsRun: 2, StepsDeclared: 4})
+	want.Measurements = append(want.Measurements,
+		adapterproto.Measurement{Target: "s", Path: "s.py", Point: "p", Input: "days", Step: "1", Direction: "up", Outputs: map[string]adapterproto.OutputChange{"fee": {Base: "0.10", Value: "12345678901234567890.1"}}},
+		adapterproto.Measurement{Target: "s", Path: "s.py", Point: "p", Input: "days", Step: "1", Direction: "down", Error: "division by zero"})
 	want.ToolVersions["go"] = "1"
 	want.PinnedBy["go"] = "go.mod"
 	before := time.Now()

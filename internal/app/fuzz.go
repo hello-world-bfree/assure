@@ -35,15 +35,18 @@ type FuzzRequest struct {
 	Budget time.Duration
 	// Start is when the command started: resolving the scope counts against the budget.
 	Start time.Time
+	// Expected lists the sensitivity changes a human approved.
+	Expected []core.ExpectedChange
 	// Started, if set, is called before each language's campaign with the time it gets.
 	Started func(lang string, share time.Duration)
 }
 
 type FuzzLanguage struct {
-	Lang     string
-	Targets  []adapterproto.CampaignTarget
-	Crashers []adapterproto.Crasher
-	Elapsed  time.Duration
+	Lang         string
+	Targets      []adapterproto.CampaignTarget
+	Crashers     []adapterproto.Crasher
+	Measurements []adapterproto.Measurement
+	Elapsed      time.Duration
 	// Reason is why the language was not fuzzed, or empty.
 	Reason string
 }
@@ -51,6 +54,8 @@ type FuzzLanguage struct {
 type FuzzResult struct {
 	Languages []FuzzLanguage
 	Findings  []AuditFinding
+	// Stale lists the expected changes that a completed scan did not produce.
+	Stale []core.ExpectedChange
 }
 
 type FuzzCampaign struct {
@@ -97,7 +102,7 @@ func Fuzz(ctx context.Context, m *core.Manifest, req FuzzRequest) (FuzzResult, e
 			left--
 		}
 		fuzzed = fuzzed || fl.Reason == ""
-		r.record(fl)
+		res.Stale = append(res.Stale, r.record(fl)...)
 		res.Languages = append(res.Languages, fl)
 	}
 	if ctx.Err() != nil && !fuzzed {
@@ -190,7 +195,7 @@ func (r *fuzzRun) fuzz(ctx context.Context, lang string, share time.Duration) Fu
 	case c.Environment != nil:
 		fl.Reason = c.Environment.Message
 	default:
-		fl.Targets, fl.Crashers = c.Targets, c.Crashers
+		fl.Targets, fl.Crashers, fl.Measurements = c.Targets, c.Crashers, c.Measurements
 	}
 	mergeInto(r.findings.ToolVersions, lang, c.ToolVersions)
 	return fl
@@ -264,20 +269,25 @@ func treeStatus(m *core.Manifest) ([]string, error) {
 	return git(m.RepoRoot, args...)
 }
 
-func (r *fuzzRun) record(fl FuzzLanguage) {
+// record adds the language to the findings and returns its stale expected changes.
+func (r *fuzzRun) record(fl FuzzLanguage) []core.ExpectedChange {
 	if fl.Reason != "" {
 		r.findings.Unaudited = append(r.findings.Unaudited, AuditUnaudited{Language: fl.Lang, Message: notAuditedReason(fl.Lang, []string{fl.Reason})})
-		return
+		return nil
 	}
 	r.findings.Campaign.Targets[fl.Lang] = orEmpty(fl.Targets)
 	for _, t := range fl.Targets {
 		if t.Status != fuzzFailing {
 			continue
 		}
+		fails, skipped := "with its fixed seed", "it was not fuzzed"
+		if t.Kind == adapterproto.SensitivityTarget {
+			fails, skipped = "at a base point", "its inputs were not stepped"
+		}
 		r.drafts = append(r.drafts, draftFinding{
 			AuditFinding: AuditFinding{
 				Kind: auditKindRed, Language: fl.Lang,
-				Detail: fmt.Sprintf("%s in %s fails with its fixed seed, in a copy of the work tree without ignored files, so it was not fuzzed: %s", t.Name, t.Path, t.Reason),
+				Detail: fmt.Sprintf("%s in %s fails %s, in a copy of the work tree without ignored files, so %s: %s", t.Name, t.Path, fails, skipped, t.Reason),
 			},
 			content: t.Path + "\x00" + t.Name,
 		})
@@ -292,6 +302,11 @@ func (r *fuzzRun) record(fl FuzzLanguage) {
 		}
 		r.drafts = append(r.drafts, draftFinding{AuditFinding: f, content: c.Target + "\x00" + c.Counterexample})
 	}
+	steps := sensitivitySteps(fl.Measurements)
+	for _, c := range core.RankSensitivity(steps, r.req.Expected) {
+		r.drafts = append(r.drafts, sensitivityFinding(fl.Lang, c))
+	}
+	return core.StaleExpected(steps, r.req.Expected, completedScans(fl.Targets))
 }
 
 func crasherDetail(c adapterproto.Crasher) string {

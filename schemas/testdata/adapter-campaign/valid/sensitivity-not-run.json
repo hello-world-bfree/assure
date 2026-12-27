@@ -1,0 +1,1 @@
+{"protocol":1,"targets":[{"name":"fees_sensitivity","path":"src/fees_sensitivity.py","found_by":"coverage","status":"not-run","reason":"outputs are not repeatable","seconds":0.2,"runs":0,"kind":"sensitivity"}],"crashers":[],"measurements":[],"tool_versions":{"python":"3.14.2"},"pinned_by":{}}

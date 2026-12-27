@@ -8,6 +8,7 @@ file covers only what is specific to Go.
 - [Generators and assertions](#generators-and-assertions)
 - [Native fuzz targets](#native-fuzz-targets)
 - [Campaigns (`assure fuzz`)](#campaigns-assure-fuzz)
+- [Sensitivity targets (`assure fuzz`)](#sensitivity-targets-assure-fuzz)
 - [Mutation (`VER-MUTATION-CHANGED`)](#mutation-ver-mutation-changed)
 - [Fail-on-base (`VER-FAIL-ON-BASE`)](#fail-on-base-ver-fail-on-base)
 
@@ -121,7 +122,9 @@ A campaign runs, with new random inputs, every target that executes a line in th
 
 - each `Fuzz*` function;
 - each `Test*` function whose own body calls `rapid.Check` or `rapid.MakeCheck`. A property that
-  reaches rapid only through a helper is not found, so call `rapid.Check` in the test itself.
+  reaches rapid only through a helper is not found, so call `rapid.Check` in the test itself;
+- each [sensitivity target](#sensitivity-targets-assure-fuzz), at its declared points instead of new
+  random inputs.
 
 A target may be in any package or module under the manifest root. Lines run in another process, such
 as a binary the test starts, do not count.
@@ -137,6 +140,54 @@ To turn a crasher into a regression test:
   [fail-on-base](#fail-on-base-ver-fail-on-base) selects the target.
 - **rapid property:** do not commit the fail file. Write a `Test*` function that calls the code with
   the drawn values in the counterexample and makes the property's assertion.
+
+## Sensitivity targets (`assure fuzz`)
+
+A sensitivity target finds the inputs where a small step changes a result far more than other steps do,
+such as a cap, a rounding boundary, or an off-by-one in a date window. It is a function in a file named
+`*_sensitivity_test.go`:
+
+```go
+package fees
+
+func SensitivityFee() (points map[string]map[string]float64, steps map[string]float64, run func(map[string]float64) (map[string]float64, error)) {
+	points = map[string]map[string]float64{
+		"below_cap": {"amount": 24_999, "rate": 0.02},
+		"small":     {"amount": 100, "rate": 0.02},
+	}
+	steps = map[string]float64{"amount": 1, "rate": 0.0001}
+	run = func(p map[string]float64) (map[string]float64, error) {
+		return map[string]float64{"fee": Fee(p["amount"], p["rate"])}, nil
+	}
+	return points, steps, run
+}
+```
+
+- `points` names the base points. A campaign runs each one, then moves one input at a time up and down by
+  its step, then runs the base point again.
+- `steps` gives a positive step for each input to move. An input without a step keeps its base value.
+- `run` returns named outputs. An error or a panic at a step is reported; at a base point, it stops the
+  target. A target whose base point gives other outputs the second time is not reported on, so `run` must
+  not read the clock or a random source. A clock that did not move between the two runs, such as a time in
+  whole seconds, is not noticed.
+
+Every input is a `float64`. A target that needs a fixed string or date closes over it.
+
+Choose the points and steps so that a jump shows:
+
+- Put a base point within one step of each boundary the code has. A jump between two steps is not seen.
+- Pick steps that change the outputs by similar amounts. All steps of an output are ranked together, so
+  one coarse step hides the others.
+- Include a point far from any boundary. The median change is what a jump is compared with.
+
+The 3 largest changes to each output are reported even when the code is right, so compare a change's
+`change` with its `median_change`. A human records a jump that is meant to be there in
+`expected-sensitivity.yaml`.
+
+These functions are not tests: `go test` does not run them, and
+[fail-on-base](#fail-on-base-ver-fail-on-base) does not select them. Keep `Test*` and `Fuzz*` functions
+out of the file, and helpers that other test files use: fail-on-base removes a changed declaration file
+from the base commit, and the package would not build there without the helper.
 
 ## Mutation (`VER-MUTATION-CHANGED`)
 

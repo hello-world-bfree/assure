@@ -114,6 +114,9 @@ func readFake(file string) (f fakeTest, err error) {
 
 func fakeRun(args []string) (int, error) {
 	file := args[len(args)-1]
+	if declaration := os.Getenv("ASSURE_CAMPAIGN_DECLARATION"); declaration != "" {
+		return fakeDriver(args, declaration)
+	}
 	f, err := readFake(file)
 	if err != nil {
 		return 0, err
@@ -194,8 +197,18 @@ func recordProcess(name string) (int, error) {
 			return 0, err
 		}
 		_, err = f.WriteString(os.Getenv("ASSURE_SEED"))
-		return n, errors.Join(err, f.Close())
+		return n, errors.Join(err, f.Close(), recordOrder(name))
 	}
+}
+
+// recordOrder keeps the order in which processes started.
+func recordOrder(name string) error {
+	f, err := os.OpenFile(filepath.Join(os.Getenv("RECORD"), "order"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(f, name)
+	return errors.Join(err, f.Close())
 }
 
 func fakeCoverage(dir, source string, lines []int) error {
@@ -213,6 +226,131 @@ func fakeCoverage(dir, source string, lines []int) error {
 		return err
 	}
 	return writeJSON(filepath.Join(dir, "coverage-final.json"), map[string]istanbulFile{filepath.Join(wd, filepath.FromSlash(source)): f})
+}
+
+// fakeScan is a declaration as the fake vitest reads it. Every step is 1, and every base output is 10. Its
+// runs are named p/first, p/again and p/<input>/<direction>, where p is a base point.
+type fakeScan struct {
+	Source    string // src/a.ts by default
+	Lines     []int  // of Source
+	Points    []string
+	Inputs    []string
+	Malformed string
+	Errors    map[string]string // by run; @ stands for the copy of the unit
+	Dies      string            // the run that ends vitest by a signal
+	Hangs     string            // the run that starts a worker which ignores signals, and waits for it
+	Exits     bool              // vitest ends before it runs anything
+	Prints    string            // what vitest prints first; @ stands for the copy of the unit
+	LoadsIn   string            // the name of the only directory whose config can load it; any by default
+}
+
+const scanMark = "// fake scan: "
+
+func scanFile(t *testing.T, f fakeScan) string {
+	t.Helper()
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "export {};\n" + scanMark + string(data) + "\n"
+}
+
+// fakeDriver writes what the real driver does for the declaration, without running the driver's code.
+func fakeDriver(args []string, declaration string) (int, error) {
+	if _, err := os.Stat(args[len(args)-1]); err != nil {
+		return 0, err
+	}
+	src, err := os.ReadFile(declaration)
+	if err != nil {
+		return 0, err
+	}
+	var f fakeScan
+	_, text, _ := strings.Cut(string(src), scanMark)
+	if err := json.Unmarshal([]byte(text), &f); err != nil {
+		return 0, err
+	}
+	if _, err := recordProcess(filepath.Base(declaration)); err != nil {
+		return 0, err
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := fmt.Print(strings.ReplaceAll(f.Prints, "@", wd)); err != nil {
+		return 0, err
+	}
+	if f.Exits {
+		return 3, nil
+	}
+	if loads := f.LoadsIn == "" || f.LoadsIn == filepath.Base(wd); !loads {
+		f.Lines = nil
+		err = os.WriteFile(os.Getenv("ASSURE_SCAN_FILE"), []byte("{\"error\": \"it does not load: no alias @table\"}\n"), 0o644)
+	} else {
+		err = f.scan()
+	}
+	if err != nil {
+		return 0, err
+	}
+	if dir := flagValue(args, "--coverage.reportsDirectory="); dir != "" {
+		return 0, fakeCoverage(dir, cmp.Or(f.Source, "src/a.ts"), f.Lines)
+	}
+	return 0, nil
+}
+
+func (f fakeScan) scan() error {
+	out, err := os.OpenFile(os.Getenv("ASSURE_SCAN_FILE"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(out)
+	if f.Malformed != "" {
+		return errors.Join(enc.Encode(map[string]string{"malformed": f.Malformed}), out.Close())
+	}
+	points, steps := []map[string]any{}, []map[string]string{}
+	for _, p := range f.Points {
+		points = append(points, map[string]any{"name": p, "inputs": f.Inputs})
+	}
+	for _, in := range f.Inputs {
+		steps = append(steps, map[string]string{"input": in, "step": "1"})
+	}
+	if err := enc.Encode(map[string]any{"points": points, "steps": steps}); err != nil {
+		return err
+	}
+	for _, p := range f.Points {
+		if err := f.run(enc, p+"/first", "10"); err != nil {
+			return err
+		}
+		if os.Getenv("ASSURE_SCAN_BASE_ONLY") != "" {
+			continue
+		}
+		for _, in := range f.Inputs {
+			if err := errors.Join(f.run(enc, p+"/"+in+"/up", "11"), f.run(enc, p+"/"+in+"/down", "9")); err != nil {
+				return err
+			}
+		}
+		if err := f.run(enc, p+"/again", "10"); err != nil {
+			return err
+		}
+	}
+	return out.Close()
+}
+
+func (f fakeScan) run(enc *json.Encoder, name, value string) error {
+	switch name {
+	case f.Dies:
+		return dieBySignal()
+	case f.Hangs:
+		return hangInWorker()
+	}
+	text, ok := f.Errors[name]
+	if !ok {
+		return enc.Encode(map[string]any{"outputs": map[string]string{"fee": value}})
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return enc.Encode(map[string]string{"error": strings.ReplaceAll(text, "@", wd)})
 }
 
 // fakeWorker is one that does not notice signals or the end of vitest, and ends by itself long after

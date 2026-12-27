@@ -67,14 +67,14 @@ func TestProtocolMismatchNamesBothNumbersBeforeSchema(t *testing.T) {
 		want int64
 		call func() error
 	}{
-		"describe": {3, func() error { _, _, err := RunDescribe(exe, dir, "go"); return err }},
+		"describe": {4, func() error { _, _, err := RunDescribe(exe, dir, "go"); return err }},
 		"classify": {0, func() error { _, err := Classify(dir, "go", []string{"a.go"}); return err }},
 		"run": {2, func() error {
 			_, err := RunObjective(dir, "go", "VER-TESTS-PASS", "main", "ev", time.Minute)
 			return err
 		}},
 		"tools": {2, func() error { _, err := RunTools(dir, "go"); return err }},
-		"campaign": {0, func() error {
+		"campaign": {1, func() error {
 			_, err := runCampaign(t.Context(), dir, "go", CampaignRequest{Scope: "s", Budget: time.Second, Out: "o", Crashers: "c"}, time.Minute)
 			return err
 		}},

@@ -711,6 +711,9 @@ func checkSettled(t *testing.T, got campaignResult) {
 	got.wantReason(t, settledFile+"test_xfail", "expected failure")
 	got.wantReason(t, settledFile+"test_setup", "setup failed", "service is down")
 	got.wantReason(t, "plain/tests/test_broken.py::(collection)", "does not collect", "module_that_does_not_exist")
+	if x := got.targets["plain/tests/test_broken.py::(collection)"]; strings.Contains(x.Reason, "assure-campaign-") {
+		t.Errorf("reason %q names the copy, which is gone when the user reads it", x.Reason)
+	}
 }
 
 func checkNotReproduced(t *testing.T, got campaignResult) {

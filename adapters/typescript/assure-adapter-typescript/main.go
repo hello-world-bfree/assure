@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/hello-world-bfree/assure/internal/adapterkit"
@@ -20,13 +21,14 @@ import (
 var reference []byte
 
 type describe struct {
-	Protocol   int                 `json:"protocol"`
-	Languages  []string            `json:"languages"`
-	Claims     []string            `json:"claims"`
-	Patterns   map[string][]string `json:"patterns"`
-	Objectives map[string]any      `json:"objectives"`
-	Reference  string              `json:"reference"`
-	Campaign   bool                `json:"campaign,omitempty"`
+	Protocol    int                 `json:"protocol"`
+	Languages   []string            `json:"languages"`
+	Claims      []string            `json:"claims"`
+	Patterns    map[string][]string `json:"patterns"`
+	Objectives  map[string]any      `json:"objectives"`
+	Reference   string              `json:"reference"`
+	Campaign    bool                `json:"campaign,omitempty"`
+	Sensitivity bool                `json:"sensitivity,omitempty"`
 }
 
 var sourceExts = []string{"ts", "tsx", "mts", "cts"}
@@ -42,14 +44,15 @@ func globsFor(format string, exts []string) []string {
 var configExts = []string{"ts", "mts", "cts", "js", "mjs", "cjs"}
 
 var description = describe{
-	Protocol:  3,
-	Reference: "typescript",
-	Campaign:  true,
-	Languages: []string{"typescript"},
-	Claims:    globsFor("**/*.%s", sourceExts),
+	Protocol:    4,
+	Reference:   "typescript",
+	Campaign:    true,
+	Sensitivity: true,
+	Languages:   []string{"typescript"},
+	Claims:      globsFor("**/*.%s", sourceExts),
 	Patterns: map[string][]string{
 		"generated": {"**/*.d.ts", "**/*.d.mts", "**/*.d.cts"},
-		"test":      append(globsFor("**/*.test.%s", sourceExts), globsFor("**/*.spec.%s", sourceExts)...),
+		"test":      slices.Concat(globsFor("**/*.test.%s", sourceExts), globsFor("**/*.spec.%s", sourceExts), globsFor("**/*.sensitivity.%s", sourceExts)),
 		"config": append(append([]string{
 			"**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock",
 			"**/tsconfig.json", "**/tsconfig.*.json",
