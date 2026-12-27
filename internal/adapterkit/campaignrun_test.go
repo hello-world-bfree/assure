@@ -108,6 +108,7 @@ func TestRunLogged(t *testing.T) {
 		"success":      {"echo to stdout; echo to stderr >&2", 0, func(o string) bool { return o == "to stdout\nto stderr\n" }},
 		"exit status":  {"echo why; exit 7", 7, func(o string) bool { return o == "why\n" }},
 		"signal":       {"echo dying; kill -KILL $$", -1, func(o string) bool { return strings.HasPrefix(o, "dying\n") }},
+		"terminated":   {"echo dying; kill -TERM $$", -1, func(o string) bool { return strings.HasPrefix(o, "dying\n") }},
 		"no output":    {"exit 1", 1, func(o string) bool { return o == "" }},
 		"long output":  {"head -c 1500000 /dev/zero | tr '\\0' x; echo verdict", 0, func(o string) bool { return len(o) == mib && strings.HasSuffix(o, "xverdict\n") }},
 		"left behind":  {"echo first; sleep 8 & exit 3", 3, func(o string) bool { return o == "first\n" }},
@@ -117,7 +118,7 @@ func TestRunLogged(t *testing.T) {
 			t.Parallel()
 			log := filepath.Join(t.TempDir(), "log")
 			start := time.Now()
-			res, err := RunLogged(shell(t, c.script), log)
+			res, err := RunLogged(t.Context(), shell(t, c.script), log)
 			if err != nil || res.Code != c.code {
 				t.Fatalf("code %d, %v; want %d", res.Code, err, c.code)
 			}
@@ -137,10 +138,10 @@ func TestRunLogged(t *testing.T) {
 func TestRunLoggedReportsACommandThatDoesNotStart(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if res, err := RunLogged(exec.CommandContext(t.Context(), filepath.Join(dir, "absent")), filepath.Join(dir, "log")); err == nil {
+	if res, err := RunLogged(t.Context(), exec.CommandContext(t.Context(), filepath.Join(dir, "absent")), filepath.Join(dir, "log")); err == nil {
 		t.Errorf("no error for a program that does not exist: %+v", res)
 	}
-	if res, err := RunLogged(shell(t, "exit 0"), filepath.Join(dir, "absent", "log")); err == nil {
+	if res, err := RunLogged(t.Context(), shell(t, "exit 0"), filepath.Join(dir, "absent", "log")); err == nil {
 		t.Errorf("no error for a log that cannot be written: %+v", res)
 	}
 }

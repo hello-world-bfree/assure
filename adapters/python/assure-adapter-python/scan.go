@@ -183,7 +183,7 @@ func (t pyTarget) scan(ctx context.Context, baseOnly bool, env ...string) (adapt
 	cmd := exec.CommandContext(ctx, u.python(), driver, t.file(), results)
 	cmd.Dir = u.unit
 	cmd.Env = append(append(cmd.Environ(), u.env...), env...)
-	res, err := adapterkit.RunLogged(cmd, base+".log")
+	res, err := adapterkit.RunLogged(ctx, cmd, base+".log")
 	stopped := ctx.Err() != nil
 	if err != nil && !stopped {
 		return adapterkit.Scan{}, err

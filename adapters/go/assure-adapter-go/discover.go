@@ -435,7 +435,7 @@ func (r *campaignRun) build(ctx context.Context, mod, dir string, flags ...strin
 	cmd := exec.CommandContext(ctx, "go", append(args, "./"+inModule(mod, dir))...)
 	cmd.Dir = filepath.Join(r.root, filepath.FromSlash(mod))
 	cmd.Env = append(cmd.Environ(), r.tempEnv()...)
-	res, err := adapterkit.RunLogged(cmd, bin+".log")
+	res, err := adapterkit.RunLogged(ctx, cmd, bin+".log")
 	if err != nil || res.Code == 0 {
 		return bin, "", err
 	}

@@ -42,7 +42,7 @@ func (r *campaignRun) exec(ctx context.Context, bin, dir string, env []string, a
 	r.bins++
 	log := filepath.Join(r.tmp, "bin", strconv.Itoa(r.bins)+".log")
 	r.mu.Unlock()
-	return adapterkit.RunLogged(cmd, log)
+	return adapterkit.RunLogged(ctx, cmd, log)
 }
 
 // readyTarget is a target whose test binary is built, so that compiling does not use up its share.

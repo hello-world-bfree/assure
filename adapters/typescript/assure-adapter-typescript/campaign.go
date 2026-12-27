@@ -221,7 +221,7 @@ func (u *campaignUnit) exec(ctx context.Context, base string, env []string, args
 	cmd.Dir = u.unit
 	cmd.Env = append(append(cmd.Environ(), u.env...), env...)
 	cmd.Cancel = func() error { return killTree(cmd.Process) }
-	res, err := adapterkit.RunLogged(cmd, base+".log")
+	res, err := adapterkit.RunLogged(ctx, cmd, base+".log")
 	if ctx.Err() != nil {
 		return res, ctx.Err()
 	}

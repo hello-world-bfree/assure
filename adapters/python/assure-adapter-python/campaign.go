@@ -196,7 +196,7 @@ func (u *campaignUnit) pytest(ctx context.Context, env []string, args ...string)
 	cmd := exec.CommandContext(ctx, u.python(), args...)
 	cmd.Dir = u.unit
 	cmd.Env = append(append(cmd.Environ(), u.env...), append(env, "ASSURE_CAMPAIGN_LOG="+base+".jsonl")...)
-	res, err := adapterkit.RunLogged(cmd, base+".log")
+	res, err := adapterkit.RunLogged(ctx, cmd, base+".log")
 	if err != nil && ctx.Err() == nil {
 		return campaignLog{}, res, err
 	}

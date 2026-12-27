@@ -94,7 +94,7 @@ type ExecResult struct {
 }
 
 // RunLogged sends output to a file: with a pipe, Wait would block on a process the test left behind.
-func RunLogged(cmd *exec.Cmd, log string) (res ExecResult, err error) {
+func RunLogged(_ context.Context, cmd *exec.Cmd, log string) (res ExecResult, err error) {
 	f, err := os.Create(log)
 	if err != nil {
 		return res, err
