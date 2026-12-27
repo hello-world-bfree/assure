@@ -100,8 +100,9 @@ const interruptGrace = time.Second
 // assure signals the whole process group, and the tool's death can be seen before ctx is done. A caller
 // that then finds ctx alive would blame the target.
 func awaitInterrupt(ctx context.Context, ended *exec.ExitError) {
-	ws, ok := ended.Sys().(syscall.WaitStatus)
-	if !ok || !ws.Signaled() || ws.Signal() != syscall.SIGTERM && ws.Signal() != syscall.SIGINT {
+	// Signal is -1 for a tool that exited by itself.
+	ws, _ := ended.Sys().(syscall.WaitStatus)
+	if ws.Signal() != syscall.SIGTERM && ws.Signal() != syscall.SIGINT {
 		return
 	}
 	select {

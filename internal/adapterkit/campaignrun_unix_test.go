@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -84,6 +85,33 @@ func TestRunLoggedSeesTheInterruptThatEndedTheTool(t *testing.T) {
 			}
 			if ctx.Err() == nil {
 				t.Error("returned before the interrupt arrived")
+			}
+		})
+	}
+}
+
+type watchedContext struct {
+	context.Context
+	awaited atomic.Bool
+}
+
+func (c *watchedContext) Done() <-chan struct{} {
+	c.awaited.Store(true)
+	return c.Context.Done()
+}
+
+// Waiting here would use up a target's share, and a crasher found at its end would be lost.
+func TestRunLoggedAwaitsNoInterruptAfterOtherEndings(t *testing.T) {
+	t.Parallel()
+	for _, script := range []string{"exit 0", "exit 1", "exit 143", "kill -KILL $$", "kill -ABRT $$"} {
+		t.Run(script, func(t *testing.T) {
+			t.Parallel()
+			ctx := &watchedContext{Context: t.Context()}
+			if _, err := RunLogged(ctx, shell(t, script), filepath.Join(t.TempDir(), "log")); err != nil {
+				t.Fatal(err)
+			}
+			if ctx.awaited.Load() {
+				t.Error("waited for an interrupt")
 			}
 		})
 	}
