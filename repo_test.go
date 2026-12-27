@@ -38,14 +38,14 @@ func mustValidate(t *testing.T, k schemas.Kind, name string, data []byte) {
 	}
 }
 
-func charterSection(t *testing.T, heading string) string {
+func designSection(t *testing.T, heading string) string {
 	t.Helper()
-	charter := string(read(t, "CHARTER.md"))
-	start := strings.Index(charter, heading)
+	design := string(read(t, "DESIGN.md"))
+	start := strings.Index(design, heading)
 	if start < 0 {
-		t.Fatalf("CHARTER.md has no %q section", heading)
+		t.Fatalf("DESIGN.md has no %q section", heading)
 	}
-	rest := charter[start+len(heading):]
+	rest := design[start+len(heading):]
 	if end := strings.Index(rest, "\n## "); end >= 0 {
 		rest = rest[:end]
 	}
@@ -54,13 +54,13 @@ func charterSection(t *testing.T, heading string) string {
 
 var tableID = regexp.MustCompile(`(?m)^\| ([A-Z]+(?:-[A-Z0-9]+)+) \|`)
 
-func TestCatalogMatchesCharterStarterTable(t *testing.T) {
+func TestCatalogMatchesDesignStarterTable(t *testing.T) {
 	data := read(t, "catalog/v0/objectives.yaml")
 	mustValidate(t, schemas.Catalog, "objectives.yaml", data)
 
-	var charterIDs []string
-	for _, m := range tableID.FindAllStringSubmatch(charterSection(t, "## Starter catalog"), -1) {
-		charterIDs = append(charterIDs, m[1])
+	var designIDs []string
+	for _, m := range tableID.FindAllStringSubmatch(designSection(t, "## Starter catalog"), -1) {
+		designIDs = append(designIDs, m[1])
 	}
 	doc, err := decode.YAML(data)
 	if err != nil {
@@ -70,10 +70,10 @@ func TestCatalogMatchesCharterStarterTable(t *testing.T) {
 	for _, o := range doc.Value.([]any) {
 		catalogIDs = append(catalogIDs, o.(map[string]any)["id"].(string))
 	}
-	slices.Sort(charterIDs)
+	slices.Sort(designIDs)
 	slices.Sort(catalogIDs)
-	if len(charterIDs) == 0 || !slices.Equal(charterIDs, catalogIDs) {
-		t.Fatalf("catalog IDs %v\ncharter IDs %v", catalogIDs, charterIDs)
+	if len(designIDs) == 0 || !slices.Equal(designIDs, catalogIDs) {
+		t.Fatalf("catalog IDs %v\ndesign IDs %v", catalogIDs, designIDs)
 	}
 }
 
@@ -115,7 +115,7 @@ func TestDogfoodManifestIsLevelB(t *testing.T) {
 	}
 	m := doc.Value.(map[string]any)
 	if got := m["default_level"]; got != "B" {
-		t.Fatalf("default_level = %v; the charter requires this repo to apply the framework to itself at level B", got)
+		t.Fatalf("default_level = %v; paths no component lists must fall to level B, so new code is never under-checked by omission", got)
 	}
 	if !slices.Contains(m["languages"].([]any), any("go")) {
 		t.Fatalf("languages = %v; without go, no adapter classifies this repo's own code", m["languages"])
@@ -125,22 +125,22 @@ func TestDogfoodManifestIsLevelB(t *testing.T) {
 	}
 }
 
-var charterExample = regexp.MustCompile("(?s)\\*\\*(Manifest|Catalog objective|Waiver)\\*\\*[^\\n]*\\n(?:[^\\n]+\\n)*\\n```(?:yaml|json)\\n(.*?)```")
+var designExample = regexp.MustCompile("(?s)\\*\\*(Manifest|Catalog objective|Waiver)\\*\\*[^\\n]*\\n(?:[^\\n]+\\n)*\\n```(?:yaml|json)\\n(.*?)```")
 
-func TestCharterExamplesValidate(t *testing.T) {
+func TestDesignExamplesValidate(t *testing.T) {
 	kinds := map[string]schemas.Kind{
 		"Manifest":          schemas.Manifest,
 		"Catalog objective": schemas.Catalog,
 		"Waiver":            schemas.Waivers,
 	}
 	found := map[string]bool{}
-	for _, m := range charterExample.FindAllStringSubmatch(charterSection(t, "## File formats"), -1) {
+	for _, m := range designExample.FindAllStringSubmatch(designSection(t, "## File formats"), -1) {
 		found[m[1]] = true
-		mustValidate(t, kinds[m[1]], "CHARTER.md "+m[1]+" example", []byte(m[2]))
+		mustValidate(t, kinds[m[1]], "DESIGN.md "+m[1]+" example", []byte(m[2]))
 	}
 	for label := range kinds {
 		if !found[label] {
-			t.Errorf("no %s example found in CHARTER.md", label)
+			t.Errorf("no %s example found in DESIGN.md", label)
 		}
 	}
 }
@@ -206,7 +206,7 @@ func TestEvidenceReadsOnlyStandardMutationFormat(t *testing.T) {
 	keep := func(p string) bool { return !strings.HasSuffix(p, "_test.go") }
 	for _, dir := range []string{"internal/evidence", "internal/core", "internal/app"} {
 		for _, hit := range scan(t, dir, keep, gremlinsFormat) {
-			t.Errorf("Gremlins' own output format outside the Go adapter (charter invariant 10: Stryker report only): %s", hit)
+			t.Errorf("Gremlins' own output format outside the Go adapter (design invariant 10: Stryker report only): %s", hit)
 		}
 	}
 }

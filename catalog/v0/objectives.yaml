@@ -18,7 +18,7 @@
 
 - id: VER-FAIL-ON-BASE
   title: Bug-fix tests fail on the base commit
-  source: [assure charter]
+  source: [assure DESIGN.md]
   levels: { A: required, B: required, C: required, D: advisory }
   evidence: test.fail_on_base
   applies_to: fix

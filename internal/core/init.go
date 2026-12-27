@@ -48,7 +48,7 @@ catalog: ` + c.Version + `
 # matching glob with the most literal segments; ties take the stricter level.
 #   path    (required) repo-relative glob: no leading /, no backslash, no ..
 #   level   (required) A | B | C | D. To pick one, see "Choosing a level" in
-#           assure's CHARTER.md.
+#           assure's DESIGN.md.
 #   inputs  (optional) only value: true. The code handles external input,
 #           so objectives marked [inputs] apply.
 #   formal  (optional) Lean model of the component; objectives marked [formal]
