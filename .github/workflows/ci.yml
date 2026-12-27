@@ -5,12 +5,13 @@ on:
   push:
     branches: [master]
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -55,3 +56,41 @@ jobs:
 
       - name: Test
         run: go test -race -shuffle=on ./...
+
+  qualification:
+    # A master push skips this; dispatch it on master before tagging.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
+        with:
+          version: 0.12.17
+          enable-cache: false
+
+      - name: Install Gremlins
+        run: |
+          GOBIN="$RUNNER_TEMP/tools" go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Qualify the adapters
+        env:
+          ASSURE_QUALIFICATION: '1'
+        # The suite takes about 7 minutes on a fast machine; go test's default limit is 10.
+        run: go test -count=1 -timeout 40m ./qualification/...

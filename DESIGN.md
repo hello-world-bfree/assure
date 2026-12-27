@@ -61,11 +61,18 @@ Tests and code cite these by number, so a number is never reused.
 
 One `v0.N.x` tag versions `assure` and every adapter. A hook-protocol change needs a minor bump.
 
-Run the qualification suite before tagging. It runs the built adapters against repositories with
-seeded bugs, so an adapter that lets a bug through fails it. A plain `go test ./...` skips it:
+Qualification runs the built adapters against repositories with seeded bugs, so an adapter that lets
+a bug through fails it. CI runs it on every `v*` tag and on a manual run, not on a push to `master`.
+Start a manual run on `master` and wait for it to pass before tagging:
 
 ```
-ASSURE_QUALIFICATION=1 go test ./qualification/...
+gh workflow run ci.yml --ref master
+```
+
+To run it locally, set the variable; a plain `go test ./...` skips it:
+
+```
+ASSURE_QUALIFICATION=1 go test -timeout 40m ./qualification/...
 ```
 
 ## Choosing a level
