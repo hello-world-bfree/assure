@@ -67,3 +67,24 @@ func TestCampaignOpKeepsAFinishedCampaignItCannotCleanUpAfter(t *testing.T) {
 		t.Errorf("exit %d, stdout %q, stderr %q; the findings are kept, and stderr names what is left", code, stdout.String(), stderr.String())
 	}
 }
+
+// assure signals the adapter and the tool it runs together, and the tool's death can be seen first. The
+// caller must still find ctx done, or it blames the target for the signal.
+func TestRunLoggedSeesTheInterruptThatEndedTheTool(t *testing.T) {
+	t.Parallel()
+	for _, sig := range []string{"TERM", "INT"} {
+		t.Run(sig, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			time.AfterFunc(300*time.Millisecond, cancel)
+			res, err := RunLogged(ctx, shell(t, "kill -"+sig+" $$"), filepath.Join(t.TempDir(), "log"))
+			if err != nil || res.Code != -1 {
+				t.Fatalf("code %d, %v; want -1, a death by signal", res.Code, err)
+			}
+			if ctx.Err() == nil {
+				t.Error("returned before the interrupt arrived")
+			}
+		})
+	}
+}

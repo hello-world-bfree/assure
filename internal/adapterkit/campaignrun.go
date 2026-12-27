@@ -93,8 +93,25 @@ type ExecResult struct {
 	Output []byte
 }
 
+// interruptGrace is far longer than a signal takes to reach this process, even on a busy machine.
+const interruptGrace = time.Second
+
+// awaitInterrupt waits for ctx when the signal that ended the tool may have been sent to this process too.
+// assure signals the whole process group, and the tool's death can be seen before ctx is done. A caller
+// that then finds ctx alive would blame the target.
+func awaitInterrupt(ctx context.Context, ended *exec.ExitError) {
+	ws, ok := ended.Sys().(syscall.WaitStatus)
+	if !ok || !ws.Signaled() || ws.Signal() != syscall.SIGTERM && ws.Signal() != syscall.SIGINT {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(interruptGrace):
+	}
+}
+
 // RunLogged sends output to a file: with a pipe, Wait would block on a process the test left behind.
-func RunLogged(_ context.Context, cmd *exec.Cmd, log string) (res ExecResult, err error) {
+func RunLogged(ctx context.Context, cmd *exec.Cmd, log string) (res ExecResult, err error) {
 	f, err := os.Create(log)
 	if err != nil {
 		return res, err
@@ -103,6 +120,7 @@ func RunLogged(_ context.Context, cmd *exec.Cmd, log string) (res ExecResult, er
 	cmd.Stdout, cmd.Stderr = f, f
 	err = cmd.Run()
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+		awaitInterrupt(ctx, ee)
 		res.Code, err = ee.ExitCode(), nil
 	}
 	if err != nil {
