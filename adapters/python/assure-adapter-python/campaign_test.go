@@ -461,6 +461,9 @@ def test_example():
 const pipelineFile = "tests/test_pipeline.py::"
 
 func TestCampaignSpendsEachShare(t *testing.T) {
+	if os.Getenv("ASSURE_SKIP_TIMED") != "" {
+		t.Skip("ASSURE_SKIP_TIMED is set: a slow machine leaves the last target less than its 5 s share")
+	}
 	t.Parallel()
 	f := newCampaignFixture(t, []string{""}, "", pyUnit("", map[string]string{
 		"src/pipeline.py":        "from src.stages.rounding import rare\n\n\ndef run(n):\n    return rare(n)\n",
@@ -1110,6 +1113,9 @@ func TestCampaignDiscoveryCutShort(t *testing.T) {
 		"interpreter exits as 0": {time.Minute, "os._exit(0)", "stopped"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "budget spent" && os.Getenv("ASSURE_SKIP_TIMED") != "" {
+				t.Skip("ASSURE_SKIP_TIMED is set: a slow machine spends the budget before pytest lists the tests")
+			}
 			t.Parallel()
 			f := newCampaignFixture(t, []string{""}, "", pyUnit("", map[string]string{
 				"tests/test_a.py": pyImports + "@given(numbers)\ndef test_a(n):\n    rare(n)\n\n\n@given(numbers)\ndef test_ends(n):\n    rare(n)\n    " + c.body + "\n",
