@@ -45,6 +45,9 @@ Gremlins runs with `--config` naming an empty file and with every `GREMLINS_` va
 effect. With Gremlins v0.6.0, a `GREMLINS_MUTANTS_*_ENABLED` variable turns its mutator off whatever
 its value, and `--config` alone does not stop environment lookups.
 
+Gremlins copies everything below `go.mod` for each worker, files that git ignores included, and panics on a
+file it cannot read or a directory whose mode stops the copy. The adapter then names the first such path.
+
 ## Fail-on-base
 
 The adapter extracts the module at `--changed-from` with `git archive` into a temporary directory,

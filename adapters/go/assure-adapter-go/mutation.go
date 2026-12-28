@@ -405,6 +405,17 @@ func clearMutants(dir string, every time.Duration, stop <-chan struct{}) {
 	}
 }
 
+func moduleRoot(dir string) (string, error) {
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, "go.mod")); err == nil {
+			return d, nil
+		}
+		if d == filepath.Dir(d) {
+			return "", fmt.Errorf("no go.mod in or above %s", dir)
+		}
+	}
+}
+
 func goWrapperEnv(dir string) (env []string, cleanup func(), err error) {
 	if !onPath("go") {
 		return nil, func() {}, nil
@@ -416,14 +427,11 @@ func goWrapperEnv(dir string) (env []string, cleanup func(), err error) {
 	if realGo, err = filepath.Abs(realGo); err != nil {
 		return nil, nil, err
 	}
-	gomodFile := filepath.Join(dir, "go.mod")
-	for _, err := os.Stat(gomodFile); err != nil; _, err = os.Stat(gomodFile) {
-		parent := filepath.Dir(filepath.Dir(gomodFile))
-		if parent == filepath.Dir(gomodFile) {
-			return nil, nil, fmt.Errorf("no go.mod in or above %s", dir)
-		}
-		gomodFile = filepath.Join(parent, "go.mod")
+	modRoot, err := moduleRoot(dir)
+	if err != nil {
+		return nil, nil, err
 	}
+	gomodFile := filepath.Join(modRoot, "go.mod")
 	mod, err := adapterkit.ToolOutput(dir, realGo, "mod", "edit", "-json", gomodFile)
 	if err != nil {
 		return nil, nil, err
@@ -453,6 +461,65 @@ func goWrapperEnv(dir string) (env []string, cleanup func(), err error) {
 	}
 	return []string{"ASSURE_REAL_GO=" + realGo, "ASSURE_GO_MODULE=" + gomod.Module.Path, "ASSURE_MUTANT_TMP=" + bin,
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, cleanup, nil
+}
+
+// copyPanic is all Gremlins v0.6.0 prints when it cannot copy the module for a worker: it drops the cause.
+const copyPanic = "panic: error, this is temporary"
+
+// uncopyable says which paths stop Gremlins from copying the module around dir, or "" if none does, as when
+// the disk was full. Gremlins copies everything below go.mod, files that git ignores included.
+func uncopyable(dir string) string {
+	root, err := moduleRoot(dir)
+	if err != nil {
+		return ""
+	}
+	var first string
+	var found int
+	report := func(why string) {
+		if found == 0 {
+			first = why
+		}
+		found++
+	}
+	_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			report(err.Error())
+		case e.IsDir() && p != root:
+			// The copy gets the directory's mode before its files.
+			info, err := e.Info()
+			if err == nil && stopsCopy(p, info.Mode()) {
+				report(p + " lacks the owner write or execute permission that copying it needs")
+			}
+		case e.Type().IsRegular():
+			f, err := os.Open(p)
+			if err != nil {
+				report(err.Error())
+				return nil
+			}
+			_ = f.Close()
+		}
+		return nil
+	})
+	if found == 0 {
+		return ""
+	}
+	if found > 1 {
+		first += fmt.Sprintf(" (and %d more)", found-1)
+	}
+	return fmt.Sprintf("Gremlins cannot copy the module: %s; run chmod -R u+rwX on it or move it out of %s", first, root)
+}
+
+// stopsCopy reports whether the directory's mode keeps Gremlins from copying what it holds. Without execute
+// permission Gremlins cannot stat any entry; without write permission it cannot fill the copy, but links and
+// other special files are not copied.
+func stopsCopy(dir string, mode fs.FileMode) bool {
+	entries, _ := os.ReadDir(dir)
+	if mode&0o100 == 0 {
+		return len(entries) > 0
+	}
+	return mode&0o200 == 0 &&
+		slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.IsDir() || e.Type().IsRegular() })
 }
 
 func unleash(dir, ref, target, out, seed string) ([]byte, error) {
@@ -491,6 +558,11 @@ func unleash(dir, ref, target, out, seed string) ([]byte, error) {
 		err = nil
 	}
 	if err != nil {
+		if bytes.Contains(log, []byte(copyPanic)) {
+			if why := uncopyable(dir); why != "" {
+				return nil, fmt.Errorf("gremlins unleash in %s: %w: %s", dir, err, why)
+			}
+		}
 		return nil, fmt.Errorf("gremlins unleash in %s: %w\n%s", dir, err, adapterkit.CapText(log))
 	}
 	data, err := os.ReadFile(name)
