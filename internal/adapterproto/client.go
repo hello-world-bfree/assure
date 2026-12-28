@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hello-world-bfree/assure/internal/core"
+	"github.com/hello-world-bfree/assure/internal/scratch"
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
@@ -137,10 +138,10 @@ func invoke(exe, dir, name, sub string, timeout time.Duration, args ...string) (
 }
 
 func invokeCapped(exe, dir, name, sub string, timeout time.Duration, limit int, args ...string) ([]byte, error) {
-	return invokeContext(context.Background(), (*exec.Cmd).Run, exe, dir, name, sub, timeout, limit, args...)
+	return invokeContext(context.Background(), (*exec.Cmd).Run, nil, exe, dir, name, sub, timeout, limit, args...)
 }
 
-func invokeContext(ctx context.Context, run func(*exec.Cmd) error, exe, dir, name, sub string, timeout time.Duration, limit int, args ...string) ([]byte, error) {
+func invokeContext(ctx context.Context, run func(*exec.Cmd) error, env []string, exe, dir, name, sub string, timeout time.Duration, limit int, args ...string) ([]byte, error) {
 	var cancel context.CancelFunc
 	if timeout > 0 {
 		ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -150,6 +151,9 @@ func invokeContext(ctx context.Context, run func(*exec.Cmd) error, exe, dir, nam
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, append([]string{sub}, args...)...)
 	cmd.Dir = dir
+	if len(env) > 0 {
+		cmd.Env = append(cmd.Environ(), env...)
+	}
 	cmd.WaitDelay = time.Second
 	stdout, stderr := &capped{max: limit, stop: true}, &capped{max: maxStderr}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -161,7 +165,7 @@ func invokeContext(ctx context.Context, run func(*exec.Cmd) error, exe, dir, nam
 	case err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return nil, fail("killed after timeout of %s", timeout)
 	case err != nil && ctx.Err() != nil:
-		return nil, fail("interrupted: %w", ctx.Err())
+		return nil, fail("interrupted: %w", context.Cause(ctx))
 	case startFailed(err):
 		return nil, &Error{Adapter: name, Sub: sub, Err: unstartable{err}}
 	case stdout.overflow:
@@ -283,7 +287,7 @@ func runObjective(dir, lang string, timeout time.Duration, args ...string) (Run,
 		return Run{}, err
 	}
 	name := Executable(lang)
-	raw, err := invoke(exe, dir, name, "run", timeout, args...)
+	raw, err := invokeRun(exe, dir, name, timeout, args...)
 	if err != nil {
 		return Run{}, err
 	}
@@ -295,6 +299,44 @@ func runObjective(dir, lang string, timeout time.Duration, args ...string) (Run,
 		return Run{}, &Error{Adapter: name, Sub: "run", Err: err}
 	}
 	return r, nil
+}
+
+const (
+	maxScratch   = 10 << 30
+	scratchEvery = 5 * time.Second
+)
+
+// invokeRun gives the adapter a temporary directory and deletes it, whatever the run left there.
+func invokeRun(exe, dir, name string, timeout time.Duration, args ...string) ([]byte, error) {
+	return invokeScratch(scratch.Root(), maxScratch, scratchEvery, exe, dir, name, timeout, args...)
+}
+
+func invokeScratch(root string, limit int64, every time.Duration, exe, dir, name string, timeout time.Duration, args ...string) (raw []byte, err error) {
+	scratch.Sweep(root)
+	tmp, err := scratch.New(root)
+	if err != nil {
+		return nil, &Error{Adapter: name, Sub: "run", Err: fmt.Errorf("making a temporary directory: %w", err)}
+	}
+	untilSignal(func(ctx context.Context) {
+		// The evidence of a finished run is worth more than a clean directory, and the next run sweeps it.
+		defer func() { _ = tmp.Remove() }()
+		ctx, cancel := context.WithCancelCause(ctx)
+		defer cancel(nil)
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(every):
+				}
+				if tmp.Exceeds(limit) {
+					cancel(fmt.Errorf("its temporary files passed the limit of %d MiB", limit>>20))
+				}
+			}
+		}()
+		raw, err = invokeContext(ctx, runTool, tmp.Env(), exe, dir, name, "run", timeout, maxStdout, args...)
+	})
+	return raw, err
 }
 
 func checkPins(versions, pinnedBy map[string]string, untracked []string) error {

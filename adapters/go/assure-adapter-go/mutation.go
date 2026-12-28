@@ -15,8 +15,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
+	"time"
 
 	"github.com/hello-world-bfree/assure/internal/adapterkit"
+	"github.com/hello-world-bfree/assure/internal/scratch"
 )
 
 // At 10 with 2 workers, internal/hookio still reported 15 false TIMED OUT that hid 9 survivors;
@@ -341,24 +345,65 @@ func changedPackages(root string, paths []string) map[string][]string {
 // not compile exits 1, so it counted as a kill and inflated the score (go-gremlins/gremlins#321).
 // The wrapper turns exit 1 into 2 when go's own per-package line reports a build or setup
 // failure; the match is anchored because a test may print that text while failing for real.
+//
+// Each mutant gets a temporary directory named after its wrapper's process, for clearMutants to delete.
+//
+// -count=1 stops go test from logging every file a test opens, for a cache that a mutant never hits:
+// a mutant that looped over os.Stat wrote 26 GB there.
 const goWrapper = `#!/bin/sh
 if [ "$1" = test ]; then
+	shift
 	for a in "$@"; do
 		shift
 		if [ "$a" = "$ASSURE_GO_MODULE" ]; then set -- "$@" .; else set -- "$@" "$a"; fi
 	done
-	out=$(mktemp) || exit 1
-	"$ASSURE_REAL_GO" "$@" >"$out" 2>&1
+	case $1 in
+	-C) dir=$2; shift 2; set -- -C "$dir" -count=1 "$@" ;; # go accepts -C only as the first flag
+	-C=*) dir=$1; shift; set -- "$dir" -count=1 "$@" ;;
+	*) set -- -count=1 "$@" ;;
+	esac
+	own=$ASSURE_MUTANT_TMP/$$
+	out=$own/out
+	mkdir -p "$own/t" || exit 2 # not viable: exit 1 would count as a kill
+	TMPDIR=$own/t TMP=$own/t TEMP=$own/t GOTMPDIR=$own/t \
+		"$ASSURE_REAL_GO" test "$@" >"$out" 2>&1
 	code=$?
 	cat "$out"
 	if [ "$code" = 1 ] && grep -Eq "^FAIL$(printf '\t')[^ ]+ \[(build|setup) failed\]\$" "$out"; then
 		code=2
 	fi
-	rm -f "$out"
 	exit "$code"
 fi
 exec "$ASSURE_REAL_GO" "$@"
 `
+
+// clearMutants deletes the directory of each mutant whose wrapper has exited, until stop is closed. The
+// wrapper cannot do it: Gremlins kills it when a mutant times out.
+func clearMutants(dir string, every time.Duration, stop <-chan struct{}) {
+	for {
+		select {
+		case <-stop:
+			return
+		case <-time.After(every):
+		}
+		mutants, _ := os.ReadDir(dir)
+		for _, m := range mutants {
+			pid, err := strconv.Atoi(m.Name())
+			if err != nil {
+				continue
+			}
+			p, err := os.FindProcess(pid)
+			if err == nil {
+				err = p.Signal(syscall.Signal(0))
+				_ = p.Release()
+			}
+			if errors.Is(err, os.ErrProcessDone) {
+				// What a killed mutant's tests still write is deleted on a later pass.
+				_ = scratch.RemoveTree(filepath.Join(dir, m.Name()))
+			}
+		}
+	}
+}
 
 func goWrapperEnv(dir string) (env []string, cleanup func(), err error) {
 	if !onPath("go") {
@@ -390,16 +435,23 @@ func goWrapperEnv(dir string) (env []string, cleanup func(), err error) {
 	if gomod.Module.Path == "" {
 		return nil, nil, fmt.Errorf("go mod edit -json %s: no module path", gomodFile)
 	}
-	bin, err := os.MkdirTemp("", "assure-go-wrapper-*")
+	bin, err := os.MkdirTemp("", "asw-*") // short, as the socket paths of mutants' tests are
 	if err != nil {
 		return nil, nil, err
 	}
-	cleanup = func() { _ = os.RemoveAll(bin) }
+	stop := make(chan struct{})
+	var clearing sync.WaitGroup
+	clearing.Go(func() { clearMutants(bin, time.Second, stop) })
+	cleanup = func() {
+		close(stop)
+		clearing.Wait()
+		_ = scratch.RemoveTree(bin)
+	}
 	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(goWrapper), 0o755); err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	return []string{"ASSURE_REAL_GO=" + realGo, "ASSURE_GO_MODULE=" + gomod.Module.Path,
+	return []string{"ASSURE_REAL_GO=" + realGo, "ASSURE_GO_MODULE=" + gomod.Module.Path, "ASSURE_MUTANT_TMP=" + bin,
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, cleanup, nil
 }
 

@@ -61,19 +61,21 @@ Tests and code cite these by number, so a number is never reused.
 
 One `v0.N.x` tag versions `assure` and every adapter. A hook-protocol change needs a minor bump.
 
-Qualification runs the built adapters against repositories with seeded bugs, so an adapter that lets
-a bug through fails it. CI runs it on every `v*` tag and on a manual run, not on a push to `master`.
-Start a manual run on `master` and wait for it to pass before tagging:
+Before tagging, commit and run every test locally:
 
 ```
-gh workflow run ci.yml --ref master
+mise run release-check
 ```
 
-To run it locally, set the variable; a plain `go test ./...` skips it:
+It includes two things that a push does not run:
 
-```
-ASSURE_QUALIFICATION=1 go test -timeout 40m ./qualification/...
-```
+- `TestCampaign`, which fits a fuzz campaign into a time budget. A shared runner is sometimes too slow for it,
+  so CI sets `ASSURE_SKIP_TIMED`.
+- Qualification, which runs the built adapters against repositories with seeded bugs, so an adapter that
+  lets a bug through fails it. A plain `go test ./...` skips it. To repeat it on a clean machine, run
+  `gh workflow run ci.yml --ref master`.
+
+Nothing enforces this check: CI does not know whether it ran.
 
 ## Choosing a level
 
@@ -280,6 +282,11 @@ message is versioned on its own: `classify` carries `0`, `campaign` carries `1`,
 and `describe` carries `4`.
 `assure` and its adapters are installed from the same release; a mismatch is an error naming both
 numbers.
+Each `run` gets its own temporary directory as `TMPDIR` and `GOTMPDIR`: `asr-*` in `ASSURE_TMPDIR`, else in
+`/var/tmp`, which is on disk where `/tmp` can be in memory. `assure` deletes it when the run ends, times out, or
+is stopped by a signal, after ending every process the adapter started. A directory whose `assure` was killed
+outright is deleted by the next `run`; the processes of that run are not. A run whose files there pass 10 GiB
+fails.
 `pinned_by` maps each resolved tool to where its version was pinned (a repo-relative pin file, or
 `default`); its keys are a subset of `tool_versions`', and the core treats each value as opaque.
 `environment` means the adapter could not get the tools the objective needs; the response then

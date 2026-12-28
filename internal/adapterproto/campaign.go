@@ -96,7 +96,7 @@ func runCampaign(ctx context.Context, dir, lang string, req CampaignRequest, tim
 	if req.CoverageCache != "" {
 		args = append(args, "--coverage-cache", req.CoverageCache)
 	}
-	raw, err := invokeContext(ctx, runGroup, exe, dir, name, "campaign", timeout, maxStdout, args...)
+	raw, err := invokeContext(ctx, runGroup, nil, exe, dir, name, "campaign", timeout, maxStdout, args...)
 	if err != nil {
 		return Campaign{}, err
 	}

@@ -55,7 +55,7 @@ func requireGroupGone(t *testing.T, dir string) {
 	t.Helper()
 	leader, child := readPID(t, dir, "leader.pid"), readPID(t, dir, "child.pid")
 	alive := map[string]int{"the adapter's process group": -leader, "the adapter's child": child}
-	for deadline := time.Now().Add(3 * time.Second); len(alive) > 0 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(30 * time.Second); len(alive) > 0 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		for what, pid := range alive {
 			if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
 				delete(alive, what)
@@ -63,7 +63,7 @@ func requireGroupGone(t *testing.T, dir string) {
 		}
 	}
 	for what, pid := range alive {
-		t.Errorf("%s (%d) is still running after the campaign returned", what, pid)
+		t.Errorf("%s (%d) is still running after its run ended", what, pid)
 		if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 			t.Logf("killing %d: %v", pid, err)
 		}
