@@ -55,11 +55,14 @@ jobs:
           enable-cache: false
 
       - name: Test
+        env:
+          # A shared runner is sometimes too slow for these; `mise run release-check` runs them.
+          ASSURE_SKIP_TIMED: '1'
         run: go test -race -shuffle=on ./...
 
   qualification:
-    # A master push skips this; dispatch it on master before tagging.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    # `mise run release-check` runs this suite before a tag; a manual run repeats it on a clean machine.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 

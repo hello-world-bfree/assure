@@ -1,3 +1,12 @@
 [tools]
 go = "1.27.5"
 uv = "0.13.10"
+
+[tasks.release-check]
+description = "Run every test, the timed ones and qualification included, before tagging a release"
+run = [
+  "test -z \"$(git status --porcelain)\" || { git status --short; echo 'commit first: the tag must hold what is checked'; exit 1; }",
+  "go vet ./...",
+  "go test -race -shuffle=on ./...",
+  "ASSURE_QUALIFICATION=1 go test -count=1 -timeout 40m ./qualification/...",
+]

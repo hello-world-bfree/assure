@@ -558,6 +558,9 @@ func systemModules(t *testing.T) string {
 const passingFile, crashingFile, guidedFile = "app/sys/a_test.go", "app/sys/crash_test.go", "app/sys/guided_test.go"
 
 func TestCampaign(t *testing.T) {
+	if os.Getenv("ASSURE_SKIP_TIMED") != "" {
+		t.Skip("needs a machine fast enough for every target to get its share of the budget; mise run release-check runs it")
+	}
 	t.Parallel()
 	root := systemModules(t)
 	before := treeState(t, filepath.Dir(root))
