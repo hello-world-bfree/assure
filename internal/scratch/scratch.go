@@ -71,10 +71,9 @@ func (d *Dir) Remove() error {
 // Exceeds reports whether the files in the directory hold more than limit bytes.
 func (d *Dir) Exceeds(limit int64) bool {
 	var size int64
-	// A file that vanishes during the walk is not an error: the run is still using the directory.
 	_ = filepath.WalkDir(d.Path, func(_ string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {
-			return nil
+			return nil //nolint:nilerr // A file can vanish during the walk: the run is still using the directory.
 		}
 		if info, err := e.Info(); err == nil {
 			size += info.Size()

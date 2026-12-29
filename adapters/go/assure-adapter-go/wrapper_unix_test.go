@@ -99,6 +99,30 @@ func isGone(path string) bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
+func wantFromGoTest(args, lines []string, code int) ([]string, int) {
+	want := slices.Clone(args)
+	for i, a := range want {
+		if a == wrappedModule {
+			want[i] = "."
+		}
+	}
+	if code == 1 && slices.ContainsFunc(lines, func(l string) bool {
+		return strings.HasPrefix(l, "FAIL\t") && (strings.HasSuffix(l, "[build failed]") || strings.HasSuffix(l, "[setup failed]"))
+	}) {
+		return want, 2
+	}
+	return want, code
+}
+
+func equalButForCount(got, want []string) bool {
+	for i, a := range got {
+		if a == "-count=1" && slices.Equal(slices.Delete(slices.Clone(got), i, i+1), want) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestGoWrapperPassesArgumentsOutputAndExitCodeThrough(t *testing.T) {
 	w := newWrapper(t)
 	t.Cleanup(w.cleanup)
@@ -125,26 +149,12 @@ func TestGoWrapperPassesArgumentsOutputAndExitCodeThrough(t *testing.T) {
 		do := "printf %s '" + output + "'; echo to-stderr >&2; exit " + strconv.Itoa(code)
 		_, gotCode, gotOut := w.run(rt, do, args...)
 
-		want, wantCode := slices.Clone(args), code
+		want, wantCode := args, code
 		if isTest {
-			for i, a := range want {
-				if a == wrappedModule {
-					want[i] = "."
-				}
-			}
-			if code == 1 && slices.ContainsFunc(lines, func(l string) bool {
-				return strings.HasPrefix(l, "FAIL\t") && (strings.HasSuffix(l, "[build failed]") || strings.HasSuffix(l, "[setup failed]"))
-			}) {
-				wantCode = 2
-			}
+			want, wantCode = wantFromGoTest(args, lines, code)
 		}
 		got := w.recorded(rt, "argv", "\x00")
-		same := slices.Equal(got, want)
-		if isTest {
-			for i, a := range got {
-				same = same || a == "-count=1" && slices.Equal(slices.Delete(slices.Clone(got), i, i+1), want)
-			}
-		}
+		same := slices.Equal(got, want) || isTest && equalButForCount(got, want)
 		if !same {
 			rt.Fatalf("go got %q for %q; want the same, but for -count=1 and the module path as . in go test", got, args)
 		}
