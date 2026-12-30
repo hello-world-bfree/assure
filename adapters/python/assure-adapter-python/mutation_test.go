@@ -15,29 +15,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-func TestHunkRangesMatchesModel(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		var diff strings.Builder
-		diff.WriteString("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n")
-		var want []lineRange
-		for range rapid.IntRange(0, 4).Draw(t, "hunks") {
-			start, count := rapid.IntRange(1, 500).Draw(t, "start"), rapid.IntRange(0, 4).Draw(t, "count")
-			plus := fmt.Sprintf("+%d,%d", start, count)
-			if count == 1 && rapid.Bool().Draw(t, "short") {
-				plus = fmt.Sprintf("+%d", start)
-			}
-			fmt.Fprintf(&diff, "@@ -%d,%d %s @@ def f():\n-old @@ -9 +9 @@\n+new\n", start, rapid.IntRange(0, 3).Draw(t, "old"), plus)
-			if count > 0 {
-				want = append(want, lineRange{start, start + count - 1})
-			}
-		}
-		got, err := hunkRanges([]byte(diff.String()))
-		if err != nil || !slices.Equal(got, want) {
-			t.Fatalf("hunkRanges = %v, %v; want %v\n%s\nthe changed lines are the new-side ranges of git diff -U0; a pure deletion (count 0) changes no line that remains, and only lines starting with @@ are headers", got, err, want, diff.String())
-		}
-	})
-}
-
 var (
 	workerOutcomes = []string{"normal", "normal", "normal", "exception", "abnormal", "no-test", "skipped"}
 	testOutcomes   = []string{"", "survived", "killed", "incompetent"}
@@ -288,7 +265,7 @@ func TestUniqueIDsRejectsDuplicates(t *testing.T) {
 // selectionModel is the spec's rule: the tests that executed any changed
 // line; the whole suite when a changed line was executed outside any test;
 // NoCoverage when no changed line was executed at all.
-func selectionModel(f contextFile, ranges []lineRange) ([]string, bool, bool) {
+func selectionModel(f contextFile, ranges [][2]int) ([]string, bool, bool) {
 	set := map[string]bool{}
 	whole, covered := false, false
 	for line, ctxs := range f.Contexts {
@@ -325,10 +302,10 @@ func TestTestSelectionMatchesModel(t *testing.T) {
 				f.Contexts[fmt.Sprint(line)] = []string{""}
 			}
 		}
-		var ranges []lineRange
+		var ranges [][2]int
 		for range rapid.IntRange(0, 2).Draw(t, "ranges") {
 			s := rapid.IntRange(1, 8).Draw(t, "s")
-			ranges = append(ranges, lineRange{s, s + rapid.IntRange(0, 2).Draw(t, "len")})
+			ranges = append(ranges, [2]int{s, s + rapid.IntRange(0, 2).Draw(t, "len")})
 		}
 		ids, whole, covered := testSelection(f, ranges)
 		wids, wwhole, wcovered := selectionModel(f, ranges)
@@ -345,7 +322,7 @@ func TestTestSelectionMatchesModel(t *testing.T) {
 // test importing the module may observe.
 func TestImportAndTestExecutedLineWidens(t *testing.T) {
 	f := contextFile{Contexts: map[string][]string{"3": {"", "tests/test_a.py::test_x|run"}}}
-	if _, whole, covered := testSelection(f, []lineRange{{3, 3}}); !whole || !covered {
+	if _, whole, covered := testSelection(f, [][2]int{{3, 3}}); !whole || !covered {
 		t.Fatalf("whole %v covered %v; line 3 ran at import time as well as in test_x, so the spec runs the whole suite", whole, covered)
 	}
 }
@@ -432,13 +409,13 @@ func TestCosmicConfigIsValidTOML(t *testing.T) {
 		module := rapid.SampledFrom([]string{"app/parse.py", "src/é/x.py", `we"ird/a.py`, `b\s/c.py`}).Draw(t, "module")
 		command := "sh " + shellQuote(rapid.SampledFrom([]string{"/tmp/a b/tests.sh", `/tmp/it's"/t.sh`}).Draw(t, "script"))
 		timeout := time.Duration(rapid.IntRange(60, 600).Draw(t, "seconds")) * time.Second
-		var ranges []lineRange
+		var ranges [][2]int
 		var want []string
 		for range rapid.IntRange(1, 3).Draw(t, "ranges") {
 			s := rapid.IntRange(1, 99).Draw(t, "s")
-			r := lineRange{s, s + rapid.IntRange(0, 3).Draw(t, "n")}
+			r := [2]int{s, s + rapid.IntRange(0, 3).Draw(t, "n")}
 			ranges = append(ranges, r)
-			want = append(want, fmt.Sprintf("%d-%d", r.start, r.end))
+			want = append(want, fmt.Sprintf("%d-%d", r[0], r[1]))
 		}
 		cfg := filepath.Join(tempIn(t, base), "cr.toml")
 		if err := os.WriteFile(cfg, []byte(cosmicConfig(module, command, timeout, ranges)), 0o644); err != nil {
@@ -475,7 +452,7 @@ const recordedSource = "def zero():\n    return 0  # é\n"
 // TestTwoMutantsOnOneSpanFromRecordedDump is spec scenario "Two mutants on
 // one span" from a recorded NumberReplacer dump.
 func TestTwoMutantsOnOneSpanFromRecordedDump(t *testing.T) {
-	muts, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: []lineRange{{2, 2}}}, recordedSource, []byte(recordedNumberReplacer), true)
+	muts, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: [][2]int{{2, 2}}}, recordedSource, []byte(recordedNumberReplacer), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,11 +471,11 @@ func TestTwoMutantsOnOneSpanFromRecordedDump(t *testing.T) {
 }
 
 func checkRecordedDumpFilters(t *testing.T) {
-	uncovered, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: []lineRange{{2, 2}}}, recordedSource, []byte(recordedNumberReplacer), false)
+	uncovered, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: [][2]int{{2, 2}}}, recordedSource, []byte(recordedNumberReplacer), false)
 	if err != nil || len(uncovered) != 2 || uncovered[0].Status != "NoCoverage" || uncovered[1].Status != "NoCoverage" {
 		t.Fatalf("uncovered = %+v, %v; a file no test executes reports NoCoverage whatever its run printed", uncovered, err)
 	}
-	if none, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: []lineRange{{1, 1}}}, recordedSource, []byte(recordedNumberReplacer), true); err != nil || len(none) != 0 {
+	if none, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: [][2]int{{1, 1}}}, recordedSource, []byte(recordedNumberReplacer), true); err != nil || len(none) != 0 {
 		t.Fatalf("mutants on unchanged line 2 = %+v, %v; want none", none, err)
 	}
 }
@@ -512,14 +489,14 @@ func TestMutantsFromDumpSpanFilter(t *testing.T) {
 	first, _, _ := strings.Cut(recordedNumberReplacer, "\n")
 	cases := []struct {
 		span   string
-		ranges []lineRange
+		ranges [][2]int
 		keep   bool
 	}{
-		{`"start_pos": [1, 4], "end_pos": [2, 12]`, []lineRange{{2, 2}}, false},
-		{`"start_pos": [1, 4], "end_pos": [2, 12]`, []lineRange{{1, 2}}, true},
-		{`"start_pos": [2, 11], "end_pos": [3, 0]`, []lineRange{{2, 2}}, true},
-		{`"start_pos": [2, 11], "end_pos": [3, 1]`, []lineRange{{2, 2}}, false},
-		{`"start_pos": [2, 0], "end_pos": [2, 0]`, []lineRange{{1, 1}}, false},
+		{`"start_pos": [1, 4], "end_pos": [2, 12]`, [][2]int{{2, 2}}, false},
+		{`"start_pos": [1, 4], "end_pos": [2, 12]`, [][2]int{{1, 2}}, true},
+		{`"start_pos": [2, 11], "end_pos": [3, 0]`, [][2]int{{2, 2}}, true},
+		{`"start_pos": [2, 11], "end_pos": [3, 1]`, [][2]int{{2, 2}}, false},
+		{`"start_pos": [2, 0], "end_pos": [2, 0]`, [][2]int{{1, 1}}, false},
 	}
 	for _, c := range cases {
 		line := dumpMutation.ReplaceAllString(first, c.span)
@@ -529,11 +506,11 @@ func TestMutantsFromDumpSpanFilter(t *testing.T) {
 		}
 	}
 	skipped := strings.Replace(first, `"worker_outcome": "normal"`, `"worker_outcome": "skipped"`, 1)
-	if muts, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: []lineRange{{2, 2}}}, recordedSource, []byte(skipped), true); err != nil || len(muts) != 0 {
+	if muts, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: [][2]int{{2, 2}}}, recordedSource, []byte(skipped), true); err != nil || len(muts) != 0 {
 		t.Fatalf("skipped job gave %+v, %v; cr-filter-operators marks excluded operators skipped, and they are not mutants", muts, err)
 	}
 	noDiff := strings.Replace(first, `"diff": "--- mutation diff`, `"nodiff": "`, 1)
-	if _, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: []lineRange{{2, 2}}}, recordedSource, []byte(noDiff), true); err == nil {
+	if _, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: [][2]int{{2, 2}}}, recordedSource, []byte(noDiff), true); err == nil {
 		t.Fatal("a job without a diff was accepted; without its diff two twins on one span cannot be told apart")
 	}
 }
@@ -544,7 +521,7 @@ func TestMutantsFromDumpSpanFilter(t *testing.T) {
 // failed validation and with it the whole objective.
 func TestChangedFileWithoutMutantsValidates(t *testing.T) {
 	for name, dump := range map[string]string{"empty dump": "", "out of range": recordedNumberReplacer} {
-		muts, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: []lineRange{{1, 1}}}, recordedSource, []byte(dump), true)
+		muts, err := mutantsFromDump(mutationTarget{rel: "app/mod.py", ranges: [][2]int{{1, 1}}}, recordedSource, []byte(dump), true)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

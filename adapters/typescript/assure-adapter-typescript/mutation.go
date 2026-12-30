@@ -8,38 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/hello-world-bfree/assure/internal/adapterkit"
 	"github.com/hello-world-bfree/assure/schemas"
 )
-
-type lineRange struct{ start, end int }
-
-var hunkHeader = regexp.MustCompile(`(?m)^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@`)
-
-func hunkRanges(diff []byte) ([]lineRange, error) {
-	var out []lineRange
-	for _, m := range hunkHeader.FindAllSubmatch(diff, -1) {
-		start, err := strconv.Atoi(string(m[1]))
-		if err != nil {
-			return nil, fmt.Errorf("git diff hunk %q: %w", m[0], err)
-		}
-		count := 1
-		if len(m[2]) > 0 {
-			if count, err = strconv.Atoi(string(m[2])); err != nil {
-				return nil, fmt.Errorf("git diff hunk %q: %w", m[0], err)
-			}
-		}
-		if count > 0 {
-			out = append(out, lineRange{start, start + count - 1})
-		}
-	}
-	return out, nil
-}
 
 func mutateEntries(c runContext, unit string) ([]string, error) {
 	var out []string
@@ -60,12 +34,12 @@ func mutateEntries(c runContext, unit string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		ranges, err := hunkRanges([]byte(diff))
+		ranges, err := adapterkit.HunkRanges([]byte(diff))
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range ranges {
-			out = append(out, fmt.Sprintf("%s:%d-%d", rel, r.start, r.end))
+			out = append(out, fmt.Sprintf("%s:%d-%d", rel, r[0], r[1]))
 		}
 	}
 	return out, nil

@@ -18,7 +18,7 @@ import (
 
 type mutationTarget struct {
 	rel    string
-	ranges []lineRange
+	ranges [][2]int
 	scoped bool
 }
 
@@ -55,7 +55,7 @@ func mutationTargets(c runContext, unit string) ([]mutationTarget, error) {
 		if err != nil {
 			return nil, err
 		}
-		ranges, err := hunkRanges([]byte(diff))
+		ranges, err := adapterkit.HunkRanges([]byte(diff))
 		if err != nil {
 			return nil, err
 		}
@@ -67,7 +67,7 @@ func mutationTargets(c runContext, unit string) ([]mutationTarget, error) {
 }
 
 func scopedTarget(root string, s adapterkit.Scope, rel string) (mutationTarget, bool, error) {
-	var ranges []lineRange
+	var ranges [][2]int
 	for _, e := range s {
 		if e.Path != rel {
 			continue
@@ -75,9 +75,7 @@ func scopedTarget(root string, s adapterkit.Scope, rel string) (mutationTarget, 
 		if len(e.Ranges) == 0 {
 			return wholeFile(root, rel)
 		}
-		for _, r := range e.Ranges {
-			ranges = append(ranges, lineRange{r[0], r[1]})
-		}
+		ranges = append(ranges, e.Ranges...)
 	}
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
 		return mutationTarget{}, false, nil
@@ -99,7 +97,7 @@ func wholeFile(root, rel string) (mutationTarget, bool, error) {
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		n++
 	}
-	return mutationTarget{rel: rel, ranges: []lineRange{{1, n}}}, n > 0, nil
+	return mutationTarget{rel: rel, ranges: [][2]int{{1, n}}}, n > 0, nil
 }
 
 func syntaxGuard(python, unit string, abs []string) (string, error) {
@@ -124,7 +122,7 @@ type contextFile struct {
 
 // testSelection is the pytest @argsfile for a file's mutants: the tests that executed a changed
 // line, or "" for the whole suite when a changed line ran only outside any test (import time).
-func testSelection(f contextFile, ranges []lineRange) (ids []string, whole, covered bool) {
+func testSelection(f contextFile, ranges [][2]int) (ids []string, whole, covered bool) {
 	set := map[string]bool{}
 	for line, ctxs := range f.Contexts {
 		var n int

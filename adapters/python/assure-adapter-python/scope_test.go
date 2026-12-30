@@ -296,7 +296,7 @@ func TestWholeFileSpansEveryLine(t *testing.T) {
 		if ok != (n > 0) {
 			t.Fatalf("body %q (missing %v): ok %v, want %v; a file with no lines has nothing to mutate and a file with any line, terminated or not, does", body, missing, ok, n > 0)
 		}
-		if ok && (tg.rel != rel || !slices.Equal(tg.ranges, []lineRange{{1, n}})) {
+		if ok && (tg.rel != rel || !slices.Equal(tg.ranges, [][2]int{{1, n}})) {
 			t.Fatalf("body %q: target %+v, want %s lines [1, %d]; a scoped file is mutated whole, so a short range skips the lines the audit asked about and a long one has no line to mutate", body, tg, rel, n)
 		}
 	})
@@ -641,9 +641,9 @@ func dumpLineFor(t fataler, m drawnMutant) string {
 	return string(data)
 }
 
-func inLineRanges(rs []lineRange, line int) bool {
+func inLineRanges(rs [][2]int, line int) bool {
 	for _, r := range rs {
-		if r.start <= line && line <= r.end {
+		if r[0] <= line && line <= r[1] {
 			return true
 		}
 	}
@@ -654,10 +654,10 @@ func TestScopedDumpKeepsMutantsStartingInRange(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		lines := rapid.IntRange(1, 10).Draw(t, "lines")
 		orig := strings.Repeat(dumpLineText+"\n", lines)
-		var ranges []lineRange
+		var ranges [][2]int
 		for range rapid.IntRange(1, 3).Draw(t, "ranges") {
 			lo := rapid.IntRange(1, lines).Draw(t, "lo")
-			ranges = append(ranges, lineRange{lo, rapid.IntRange(lo, lines).Draw(t, "hi")})
+			ranges = append(ranges, [2]int{lo, rapid.IntRange(lo, lines).Draw(t, "hi")})
 		}
 		var dump []string
 		var wantScoped, wantRef []strykerPosition

@@ -17,32 +17,8 @@ import (
 	"github.com/hello-world-bfree/assure/schemas"
 )
 
-type lineRange struct{ start, end int }
-
-var hunkHeader = regexp.MustCompile(`(?m)^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@`)
-
-func hunkRanges(diff []byte) ([]lineRange, error) {
-	var out []lineRange
-	for _, m := range hunkHeader.FindAllSubmatch(diff, -1) {
-		start, err := strconv.Atoi(string(m[1]))
-		if err != nil {
-			return nil, fmt.Errorf("git diff hunk %q: %w", m[0], err)
-		}
-		count := 1
-		if len(m[2]) > 0 {
-			if count, err = strconv.Atoi(string(m[2])); err != nil {
-				return nil, fmt.Errorf("git diff hunk %q: %w", m[0], err)
-			}
-		}
-		if count > 0 {
-			out = append(out, lineRange{start, start + count - 1})
-		}
-	}
-	return out, nil
-}
-
-func inRanges(rs []lineRange, line int) bool {
-	return slices.ContainsFunc(rs, func(r lineRange) bool { return line >= r.start && line <= r.end })
+func inRanges(rs [][2]int, line int) bool {
+	return slices.ContainsFunc(rs, func(r [2]int) bool { return line >= r[0] && line <= r[1] })
 }
 
 var (
@@ -92,10 +68,10 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-func cosmicConfig(module, testCommand string, timeout time.Duration, ranges []lineRange) string {
+func cosmicConfig(module, testCommand string, timeout time.Duration, ranges [][2]int) string {
 	var lines []string
 	for _, r := range ranges {
-		lines = append(lines, tomlString(fmt.Sprintf("%d-%d", r.start, r.end)))
+		lines = append(lines, tomlString(fmt.Sprintf("%d-%d", r[0], r[1])))
 	}
 	var excl []string
 	for _, e := range excludedOperators() {
@@ -345,7 +321,7 @@ func parseDumpLine(line string) (cosmicMutation, *cosmicResult, error) {
 	return item.Mutations[0], res, nil
 }
 
-func within(ranges []lineRange, mu cosmicMutation) bool {
+func within(ranges [][2]int, mu cosmicMutation) bool {
 	first, last := spanLines(mu)
 	for l := first; l <= last; l++ {
 		if !inRanges(ranges, l) {
